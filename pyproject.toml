@@ -1,0 +1,167 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workcard"
+# The version is 0.2.<commits on main>, worked out by setup.py when the package is built.
+# The base ("0.2") is BASE in workcard/version.py: bump it there for a real release.
+dynamic = ["version"]
+description = "Local-first, vendor-neutral coordination for parallel coding agents and render/test jobs"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+authors = [{ name = "The Workcard authors" }]
+keywords = ["agents", "claude-code", "codex", "task-cards", "parallel", "verification", "github", "game-development"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: Software Development :: Quality Assurance",
+    "Typing :: Typed",
+]
+dependencies = ["pydantic>=2.6", "pyyaml>=6", "psutil>=5.9"]
+
+[project.urls]
+Homepage = "https://github.com/SteffenVetrhus/workcard"
+Documentation = "https://github.com/SteffenVetrhus/workcard/blob/main/docs/README.md"
+Issues = "https://github.com/SteffenVetrhus/workcard/issues"
+Changelog = "https://github.com/SteffenVetrhus/workcard/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8", "pytest-xdist>=3", "pytest-cov>=5", "pytest-github-actions-annotate-failures>=0.2",
+    "ruff>=0.8", "mypy>=1.11", "types-PyYAML", "types-psutil", "build>=1.2",
+]
+managed = ["anthropic>=2.4"]
+art = ["pillow>=10"]
+
+[project.scripts]
+workcard = "workcard.cli:main"
+work = "workcard.cli:main"        # the short form
+fm = "workcard.cli:main"          # the first short form: hidden, kept so machines installed before can update; to be removed
+
+# Third-party plugins register here, e.g.
+# [project.entry-points."workcard.runners"]  houdini = "my_pkg:HoudiniRunner"
+# [project.entry-points."workcard.adapters"] gemini  = "my_pkg:GeminiAdapter"
+# The groups' first names, "foreman.runners" and "foreman.adapters", are still read.
+
+[tool.setuptools.packages.find]
+include = ["workcard*", "foreman"]
+
+[tool.setuptools.package-data]
+workcard = ["py.typed", "presets/*.toml", "templates/*", "templates/github/*", "templates/skill/*", "templates/commands/*", "templates/recipes/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: multi-laptop integration tests with real git (run with --slow)"]
+
+# Lint: errors and likely bugs only (`make lint`). `target-version` is the oldest supported Python, so syntax that
+# only a newer one accepts fails here first (2026-12-12: a line break inside an f-string's braces broke the worker on 3.11).
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E9", "F", "B"]
+ignore = [
+    "B008",   # a call in a default argument: used on purpose for module-level constants
+    "B904",   # `raise ... from` inside except: changes tracebacks only; not worth 38 edits now
+    "B905",   # zip() without strict=: adding it changes behaviour on unequal lengths
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["F811"]   # pytest fixtures imported from another test module are "redefined" as parameters
+
+# Types: `make typecheck`. A ratchet, not a gate on everything: modules with known errors are listed below and not
+# checked; every other module must stay clean. Fix a listed module, then remove it from the list (2026-12-12: 372
+# errors in these 49 modules, none in the other 35).
+[tool.mypy]
+python_version = "3.11"
+files = ["workcard"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "workcard.accept",
+    "workcard.actions",
+    "workcard.adapters.base",
+    "workcard.adapters.claude",
+    "workcard.adapters.managed",
+    "workcard.amend",
+    "workcard.autoupdate",
+    "workcard.cli",
+    "workcard.console",
+    "workcard.control",
+    "workcard.dashboard",
+    "workcard.demo",
+    "workcard.detect",
+    "workcard.director",
+    "workcard.doctor",
+    "workcard.events",
+    "workcard.flow",
+    "workcard.forecast",
+    "workcard.insights",
+    "workcard.limits",
+    "workcard.mandate",
+    "workcard.mcp_server",
+    "workcard.mergegate",
+    "workcard.mergeq",
+    "workcard.money",
+    "workcard.names",
+    "workcard.notify",
+    "workcard.planner",
+    "workcard.presets",
+    "workcard.queue",
+    "workcard.recipes",
+    "workcard.risk",
+    "workcard.runners",
+    "workcard.runtools",
+    "workcard.service",
+    "workcard.state",
+    "workcard.statusview",
+    "workcard.studio",
+    "workcard.studio_plan",
+    "workcard.taskgraph",
+    "workcard.testreports",
+    "workcard.testscope",
+    "workcard.ui",
+    "workcard.update",
+    "workcard.util",
+    "workcard.verify",
+    "workcard.why",
+    "workcard.worker.acceptance",
+    "workcard.worker.daemon",
+    "workcard.worker.directing",
+    "workcard.worker.leads",
+    "workcard.worker.notices",
+    "workcard.worker.reconcile",
+    "workcard.worker.reviews",
+    "workcard.worker.runs",
+    "workcard.worker.scheduling",
+    "workcard.worker.selfupdate",
+    "workcard.worker.session_results",
+    "workcard.worker.vendors",
+    "workcard.worker.workspace",
+    "workcard.worktrees",
+]
+ignore_errors = true
+
+# Coverage: `make coverage`. Reported, not enforced yet: a threshold comes once the number is known to be stable.
+[tool.coverage.run]
+source = ["workcard"]
+omit = ["workcard/demo*.py"]       # the offline demo is exercised by `make smoke`, not by the test suite
+
+[tool.coverage.report]
+skip_covered = true
+skip_empty = true
+

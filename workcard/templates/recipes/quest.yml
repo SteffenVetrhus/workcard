@@ -1,0 +1,36 @@
+name: quest
+description: A quest end to end - data asset with objectives and rewards, dialogue, and a playtest in its zone.
+# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths and test names to your project.
+params:
+  name: {required: true, help: "Quest title, e.g. The Drowned Lantern"}
+  zone: {required: true, help: "Zone the quest lives in, e.g. Ashen Marsh"}
+  giver: {default: "TBD", help: "NPC who gives the quest"}
+  data_root: {default: "Assets/Game", help: "Root folder for game data"}
+  tests_root: {default: "Assets/Tests", help: "Root folder for test assemblies"}
+parent:
+  title: "Quest: {name}"
+  goal: "Players can accept, progress and complete the quest {name} in {zone}"
+  size: L
+  notes: "Quest giver: {giver}."
+children:
+  - title: "{name}: quest data and completion test"
+    goal: "A Quest asset for {name} (giver {giver}, zone {zone}) with objectives and rewards, and an EditMode test proving it can be completed"
+    size: S
+    scope:
+      paths: ["{data_root}/Data/Quests/{name_pascal}/**", "{tests_root}/EditMode/Quests/{name_pascal}*"]
+    acceptance: ["work unity test --platform EditMode --filter Quests.{name_pascal}"]
+  - title: "{name}: dialogue"
+    goal: "Dialogue for {giver} to offer, track and complete {name}, wired to the quest asset"
+    size: S
+    depends_on_local: [0]
+    scope:
+      paths: ["{data_root}/Data/Dialogue/{name_pascal}/**", "{tests_root}/EditMode/Dialogue/{name_pascal}*"]
+    acceptance: ["work unity test --platform EditMode --filter Dialogue.{name_pascal}"]
+  - title: "{name}: playtest in {zone}"
+    goal: "The PlayMode test walks through {name} in {zone} without errors"
+    size: S
+    type: job
+    depends_on_local: [0, 1]
+    requires: {caps: [unity]}
+    job: {runner: unity, args: {mode: tests, platform: PlayMode, filter: "Quests.{name_pascal}.PlayMode"}}
+    metrics: {tests_failed: "<= 0", log_errors: "<= 0"}

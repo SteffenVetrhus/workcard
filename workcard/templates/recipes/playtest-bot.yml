@@ -1,0 +1,15 @@
+name: playtest-bot
+description: Run a PlayMode route through a zone and gate on frame time, memory, failed tests and log errors.
+params:
+  zone: {required: true, help: "Zone to playtest"}
+  frame_budget_ms: {default: "16.6"}
+  memory_budget_mb: {default: "3000"}
+card:
+  title: "Playtest {zone} {date}"
+  goal: "The scripted route through {zone} completes within its frame time and memory budgets with no errors"
+  size: S
+  type: job
+  requires: {caps: [unity]}
+  job: {runner: unity, args: {mode: tests, platform: PlayMode, filter: "Zones.{zone_pascal}.Playtest"}}
+  metrics: {frame_ms_p95: "<= {frame_budget_ms}", memory_mb_peak: "<= {memory_budget_mb}", tests_failed: "<= 0", log_errors: "<= 0"}
+  series: "playtest-{zone_slug}"

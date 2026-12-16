@@ -1,0 +1,56 @@
+name: zone
+description: A new zone - validators first, a person's blockout, spawn tables, quests to plan, lighting bake and a performance playtest.
+# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths, budgets and test names to your project.
+params:
+  name: {required: true, help: "Zone name, e.g. Ashen Marsh"}
+  levels: {default: "1-10", help: "Level range"}
+  frame_budget_ms: {default: "16.6", help: "p95 frame time budget for the playtest"}
+  data_root: {default: "Assets/Game"}
+  tests_root: {default: "Assets/Tests"}
+parent:
+  title: "Zone: {name}"
+  goal: "The {name} zone (levels {levels}) is playable end to end within its performance budget"
+  size: epic
+children:
+  - title: "{name}: validators"
+    goal: "EditMode validators for {name}: spawn points on the navmesh, every quest NPC present, no missing references"
+    size: S
+    scope: {paths: ["{tests_root}/EditMode/Zones/{name_pascal}*", "{data_root}/Scripts/Validation/**"]}
+    acceptance: ["work unity test --platform EditMode --filter Zones.{name_pascal}.Validation"]
+  - title: "{name}: blockout"
+    goal: "The {name} scene has its terrain, paths, landmarks and spawn points blocked out"
+    size: M
+    requires: {agent: human}
+    exclusive: ["{data_root}/Scenes/{name_pascal}*"]
+    allow_binary: ["{data_root}/Scenes/{name_pascal}*"]
+    scope: {paths: ["{data_root}/Scenes/{name_pascal}*"]}
+    acceptance: ["work unity test --platform EditMode --filter Zones.{name_pascal}.Validation"]
+  - title: "{name}: spawn tables"
+    goal: "Spawn tables for {name} cover levels {levels} with level-appropriate creatures"
+    size: S
+    depends_on_local: [0]
+    scope: {paths: ["{data_root}/Data/Spawns/{name_pascal}/**"]}
+    acceptance: ["work unity test --platform EditMode --filter Spawns.{name_pascal}"]
+  - title: "{name}: quests"
+    goal: "The quest line for {name}; break it down with the quest recipe"
+    size: L
+    depends_on_local: [1]
+  - title: "{name}: lighting bake"
+    goal: "Baked lighting for the {name} scene"
+    size: S
+    type: job
+    depends_on_local: [1]
+    requires: {caps: [unity]}
+    exclusive: ["{data_root}/Scenes/{name_pascal}*"]
+    allow_binary: ["{data_root}/Scenes/{name_pascal}*"]
+    job: {runner: unity, args: {mode: build, method: "Foreman.Tools.Editor.Bake.Lightmaps", extra: ["-foremanScene {data_root}/Scenes/{name_pascal}.unity"]}}
+    metrics: {log_errors: "<= 0"}
+  - title: "{name}: performance playtest"
+    goal: "The PlayMode route through {name} stays within {frame_budget_ms} ms p95 frame time with no errors"
+    size: S
+    type: job
+    depends_on_local: [2, 4]
+    requires: {caps: [unity]}
+    job: {runner: unity, args: {mode: tests, platform: PlayMode, filter: "Zones.{name_pascal}.Playtest"}}
+    metrics: {frame_ms_p95: "<= {frame_budget_ms}", log_errors: "<= 0", tests_failed: "<= 0"}
+    series: "playtest-{name_slug}"

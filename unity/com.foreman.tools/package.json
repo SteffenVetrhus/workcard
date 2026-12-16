@@ -1,0 +1,8 @@
+{
+  "name": "com.foreman.tools",
+  "version": "0.1.0",
+  "displayName": "Workcard Tools",
+  "description": "Batch-mode entry points and test helpers for Workcard: player builds, lightmap bakes, screenshots, asset validation and performance capture, all reporting metrics Workcard can gate on.",
+  "unity": "2021.3",
+  "author": { "name": "Workcard" }
+}
