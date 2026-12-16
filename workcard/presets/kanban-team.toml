@@ -1,0 +1,21 @@
+# Preset "kanban-team": a team of people. A coordinator (the Scrum Master level) keeps the board moving, and each
+# team's owners accept its finished work by hand. Agents still build, check and review; no agent accepts anything.
+#
+# Laid over team.toml with `fm studio apply --preset kanban-team`: only the keys below change. Team ids, titles,
+# missions, lanes, paths, skills and owners stay as they are. A preset never names people: add
+#   [studio] coordinators = ["<login>"]
+#   [teams.<id>] owners = ["<login>", ...]
+# with `fm team edit`. Until a team has owners, its cards wait for the director.
+#
+# Reviews stay on as advice: [reviews] roles and each team's require_reviews still run on every verified commit,
+# and their verdicts are shown next to the card, but a person accepts it.
+
+[preset]
+summary = "a team of people: owners accept their team's work by hand, a coordinator releases; no agent accepts"
+remove = ["director_agent", "director_fallback", "director_turns"]   # no automatic director
+
+[studio]
+lead_amends = 0                    # a lead never rewrites a card; the team's owners do
+
+[team]                             # every existing team
+accept = "none"                    # every verified card waits for a person

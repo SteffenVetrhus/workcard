@@ -1,0 +1,29 @@
+name: ui-screen
+description: A UI Toolkit screen - presenter logic with tests, layout and styles, localised strings.
+# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths and test names to your project.
+params:
+  name: {required: true, help: "Screen name, e.g. Quest Journal"}
+  data_root: {default: "Assets/Game"}
+  tests_root: {default: "Assets/Tests"}
+parent:
+  title: "UI: {name}"
+  goal: "Players can open and use the {name} screen"
+  size: L
+children:
+  - title: "{name}: presenter and tests"
+    goal: "A {name_pascal}Presenter exposes the screen's data and actions, covered by EditMode tests"
+    size: S
+    scope: {paths: ["{data_root}/Scripts/UI/{name_pascal}/**", "{tests_root}/EditMode/UI/{name_pascal}*"]}
+    acceptance: ["work unity test --platform EditMode --filter UI.{name_pascal}"]
+  - title: "{name}: layout and styles"
+    goal: "UXML layout and USS styles for {name} bound to the presenter"
+    size: S
+    depends_on_local: [0]
+    scope: {paths: ["{data_root}/UI/{name_pascal}/**"]}
+    acceptance: ["work unity test --platform EditMode --filter UI.{name_pascal}.Layout"]
+  - title: "{name}: localised strings"
+    goal: "All {name} text comes from the string table, with entries for every supported language"
+    size: S
+    depends_on_local: [1]
+    scope: {paths: ["{data_root}/Localization/**"]}
+    acceptance: ["work unity test --platform EditMode --filter Localization"]

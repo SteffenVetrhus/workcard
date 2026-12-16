@@ -1,0 +1,344 @@
+"""`work setup`: get a machine from nothing to a running worker in one command.
+
+First machine:   work setup --control <you>/foreman-control --repo <org>/<game>    (with --yes: add --create-control)
+Every other one: work setup --control <you>/foreman-control      (repos come from team.toml)
+
+It detects what is installed (agent CLIs, Blender, Unity editors, GPU), writes this machine's
+worker.toml, creates the private control repo and team.toml if they do not exist, adds the fm:*
+labels, installs the skill/commands/MCP server into Claude Code and Codex, optionally starts the
+worker in the background, and finishes with `work doctor`.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import socket
+from pathlib import Path
+
+from . import config, detect, ui
+from .util import run
+
+SHORTHAND = re.compile(r"^[\w.-]+/[\w.-]+$")
+
+TEAM_TEMPLATE = """\
+# Workcard team settings, shared by every machine. Edit with `work team edit`.
+# Machine-specific settings (caps, slots, tool paths) live in each machine's worker.toml.
+
+prefer = {prefer}             # vendor order for cards with requires.agent = any/claude
+fallback_to_subscription = true
+{reviewers}
+
+# Cards that ask for one agent may also run on another (see README "Routing a card to another vendor"):
+# [routing.substitute]
+# claude = ["codex"]
+
+[daily_tokens]                # summed across all machines
+# claude = 5000000
+
+[monthly_usd]                 # month-to-date dollars, summed across all machines
+# claude-api = 190
+
+[adapters.claude]
+args = ["--permission-mode", "acceptEdits"]   # each run also allows exactly its own acceptance commands
+
+[adapters.codex]
+args = ["--sandbox", "workspace-write"]
+
+# Bill Claude runs to API credits instead of the subscription (key read from a machine env var):
+# [adapters.claude-api]
+# kind = "claude"
+# command = "claude"
+# env_from = {{ ANTHROPIC_API_KEY = "WORKCARD_CLAUDE_API_KEY" }}
+# args = ["--permission-mode", "acceptEdits", "--model", "sonnet"]
+
+[artifacts]
+store = "none"                # none | lan (path = "//nas/workcard") | gh-release (repo = "org/workcard-control")
+{repos}"""
+
+WORKER_TEMPLATE = """\
+# This machine only. Shared settings live in team.toml in the control repo (`work team edit`).
+host = {host}
+vendors = {vendors}           # agent CLIs installed here
+caps = {caps}                 # auto-detected; add your own (e.g. "fast-ssd")
+
+[slots]                       # how much runs here at once
+agent = 2
+job = 2
+cpu_heavy = 1
+gpu = 1
+unity = 1                     # Unity editor runs at once: Unity job cards and Unity-heavy checks share it
+
+[tools]
+{tools}
+[control]
+url = {control}
+
+[queue]
+backend = {queue}
+path = {queue_path}
+"""
+
+
+def toml_str(s) -> str:
+    return json.dumps(str(s).replace("\\", "/"))
+
+
+def repos_block(repos: list[str]) -> str:
+    return "".join(f'\n[[repos]]\nname = "{r}"\nbase = "main"\n' for r in repos)
+
+
+def resolve_control(spec: str) -> str:
+    if SHORTHAND.match(spec) and not Path(spec).exists():
+        return f"https://github.com/{spec}.git"
+    return spec
+
+
+def gh_login() -> str | None:
+    if not shutil.which("gh"):
+        return None
+    p = run(["gh", "api", "user", "--jq", ".login"], check=False, timeout=30)
+    return p.stdout.strip() or None
+
+
+def ensure_github_repo(spec: str, confirm, say, yes: bool = False, create: bool = False) -> bool:
+    if run(["gh", "repo", "view", spec, "--json", "name"], check=False, timeout=60).returncode == 0:
+        return True
+    if create:                                   # --create-control: asked for on purpose, so no question
+        pass
+    elif yes:
+        # 2026-11-28: --yes answered the question below with yes, so a mistyped --control on a machine joining a team
+        # made a new private repository (and a new, empty team) without anyone being asked
+        say(f"  control repo {spec} does not exist, or this GitHub login cannot see it. --yes never creates a control repo.\n"
+            f"  Check the name after --control. To create {spec} as a private repo on purpose, run the same command\n"
+            f"  again with --create-control added.")
+        return False
+    elif not confirm(f"Control repo {spec} does not exist. Create it as a PRIVATE repo?"):
+        say("  skipped: create it yourself, then re-run work setup")
+        return False
+    p = run(["gh", "repo", "create", spec, "--private", "--description", "Workcard machine state (do not edit by hand)"],
+            check=False, timeout=120)
+    say(f"  created private repo {spec}" if p.returncode == 0 else f"  could not create it: {p.stderr.strip()}")
+    return p.returncode == 0
+
+
+def detect_machine(say) -> dict:
+    vendors = detect.find_vendors()
+    tools = {**detect.find_blender(), **detect.find_unity()}
+    caps = sorted(k for k in tools if "-" in k) + (["gpu"] if detect.has_nvidia_gpu() else [])
+    say(f"  agent CLIs : {', '.join(vendors) or 'none found (install claude and/or codex)'}")
+    say(f"  blender    : {', '.join(k for k in tools if k.startswith('blender-')) or 'not found'}")
+    say(f"  unity      : {', '.join(k for k in tools if k.startswith('unity-')) or 'not found'}")
+    say(f"  gpu        : {'NVIDIA' if 'gpu' in caps else 'none detected'}")
+    return {"vendors": vendors, "tools": tools, "caps": caps}
+
+
+def write_worker_toml(path: Path, host: str, machine: dict, control_url: str, queue: str, queue_path: str) -> None:
+    tools = "".join(f"{json.dumps(k)} = {toml_str(v)}\n" for k, v in sorted(machine["tools"].items()))
+    text = WORKER_TEMPLATE.format(host=json.dumps(host), vendors=json.dumps(machine["vendors"]),
+                                  caps=json.dumps(machine["caps"]), tools=tools, control=toml_str(control_url),
+                                  queue=json.dumps(queue), queue_path=toml_str(queue_path or ""))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        shutil.copyfile(path, path.with_suffix(".toml.bak"))
+    path.write_text(text, encoding="utf-8")
+
+
+def reviewer_login(cfg) -> str | None:
+    """Who a new team.toml lists as its reviewer: the person running setup, under the name `work accept` will know them
+    by (accept.identity). The GitHub login with the GitHub queue; with the file queue FOREMAN_USER, else the OS user."""
+    from . import accept, people
+    if cfg.queue_backend == "github":
+        login = gh_login()
+        return login if login and people.LOGIN.match(login) else None     # a logged-out gh prints an error, not a login
+    try:
+        return accept.identity(cfg) or None
+    except Exception:                          # no user name on this system: the team file says what to add
+        return None
+
+
+def update_worker_toml(path: Path, host: str | None, machine: dict, control_url: str, queue: str, queue_path: str,
+                       effective, say) -> None:
+    """An existing worker.toml is kept (2026-11-28: setup wrote it again from the template, which dropped hand-added
+    `[adapters.*]` tables, extra vendors, `[slots]` values and `[tools]` lines). Only what setup must set is changed:
+    `[control] url`, `[queue]`, `host` when --host names one, and what was detected here and the file lacks. Nothing
+    is removed or reordered and comments stay (presets.set_key, the editor behind `work team set`). What cannot be
+    placed safely is not written: the line to add by hand is printed. `effective`: the settings loaded from the file."""
+    import tomllib
+    from . import presets
+    text = before = path.read_text(encoding="utf-8")
+    data = tomllib.loads(text)
+    q, tools = data.get("queue") or {}, data.get("tools") or {}
+    same = lambda a, b: str(a).replace("\\", "/") == str(b).replace("\\", "/")
+    edits = []                                   # (table, key, new value as TOML, what is said)
+    if host and data.get("host") != host:
+        edits.append(("", "host", json.dumps(host), f"host: {data.get('host', '(not set)')} -> {host}"))
+    for key, found in (("vendors", machine["vendors"]), ("caps", machine["caps"])):
+        have = list(data[key]) if isinstance(data.get(key), list) else list(getattr(effective, key))
+        new = [x for x in found if x not in have]
+        if new:
+            edits.append(("", key, json.dumps(have + new), f"{key}: added {', '.join(new)} (found on this machine)"))
+    for name, exe in sorted(machine["tools"].items()):
+        if name not in tools:
+            edits.append(("tools", name, toml_str(exe), f"[tools]: added {name} = {toml_str(exe)}"))
+    if not same((data.get("control") or {}).get("url", ""), control_url):
+        edits.append(("control", "url", toml_str(control_url), f"[control] url: {toml_str(control_url)}"))
+    if q.get("backend", "github") != queue:
+        edits.append(("queue", "backend", json.dumps(queue), f"[queue] backend: {json.dumps(queue)}"))
+    if not same(q.get("path", ""), queue_path or ""):
+        edits.append(("queue", "path", toml_str(queue_path or ""), f"[queue] path: {toml_str(queue_path or '')}"))
+    done = []
+    for table, key, value, what in edits:
+        try:
+            text = presets.set_key(text, table, key, value, file="worker.toml", by_hand="a text editor")
+            done.append(what)
+        except ValueError as e:
+            line = f"{key if presets._BARE.match(key) else json.dumps(key)} = {value}"
+            say(f"  not changed in {path}: {e}\n"
+                f"    the line it needs, {f'under [{table}]' if table else 'above the first line that starts with ['}:  {line}")
+    if text == before:
+        say(f"  kept {path} as it is")
+        return
+    shutil.copyfile(path, path.with_suffix(".toml.bak"))
+    path.write_text(text, encoding="utf-8")
+    say(f"  updated {path} (the file as it was: {path.with_suffix('.toml.bak').name}); everything else in it is kept")
+    for what in done:
+        say(f"    {what}")
+
+
+def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: str | None = None) -> None:
+    import tomllib
+    path = control.root / config.TEAM_FILE
+    if not path.exists():
+        # 2026-11-28: a new file listed no reviewer, so the first `work accept` refused with "no reviewers configured"
+        reviewers = (f"reviewers = {json.dumps([login])}        # who may accept a verified commit (work accept); GitHub logins"
+                     if login else
+                     '# reviewers = ["<your GitHub login>"]   # nobody may accept yet: put your login here and remove the leading "# "')
+        text = TEAM_TEMPLATE.format(prefer=json.dumps(vendors or ["claude"]), reviewers=reviewers, repos=repos_block(repos))
+        control.transact(lambda root: (root / config.TEAM_FILE).write_text(text, encoding="utf-8"),
+                         "create team.toml")
+        say(f"  created team settings ({config.TEAM_FILE} in the control repo)")
+        say(f"  {login} is its reviewer: the one who may accept work with work accept (change `reviewers` with work team edit)"
+            if login else
+            "  no login found for its `reviewers`, so nobody can work accept yet: run `work team edit` and add\n"
+            '    reviewers = ["<your GitHub login>"]   above the first line that starts with [')
+        return
+    known = {r["name"] for r in tomllib.loads(path.read_text(encoding="utf-8")).get("repos", [])}
+    new = [r for r in repos if r not in known]
+    if new:
+        from . import people
+        cfg = config.load()                       # adding a repo changes the team settings: the director's, once named
+        refused = people.refusal(cfg, people.SETTINGS, None, people.whoami(cfg)) if people.configured(cfg) else None
+        if refused:
+            say(f"  not added to team settings: {', '.join(new)} ({refused.removeprefix('refused: ')})")
+            return
+
+        def add(root):
+            p = root / config.TEAM_FILE
+            p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + "\n" + repos_block(new), encoding="utf-8")
+        control.transact(add, f"add repos {', '.join(new)}")
+        say(f"  added {', '.join(new)} to team settings")
+    else:
+        say("  team settings found; using them")
+
+
+def setup(control: str | None = None, repos: list[str] | None = None, host: str | None = None,
+          yes: bool = False, integrate: bool = True, service: bool | None = None,
+          queue: str | None = None, queue_path: str | None = None, ask=input, say=print,
+          create_control: bool = False) -> int:
+    from .control import ControlRepo
+    from .queue import make_queue
+    repos = repos or []
+
+    def confirm(question: str) -> bool:
+        if yes:
+            return True
+        return ask(f"{question} [Y/n] ").strip().lower() in ("", "y", "yes")
+
+    h = config.home()
+    if say is print:
+        ui.banner("setup")
+    say(f"Workcard setup  (home: {h})")
+    sync = detect.synced_folder(h)
+    if sync:
+        say(f"  {h} is inside {sync}. Sync tools corrupt git worktrees.\n"
+            f"  Set WORKCARD_HOME to a local folder (e.g. C:/dev/.workcard) and run work setup again.")
+        return 1
+
+    worker_toml = h / "worker.toml"
+    if worker_toml.exists():
+        import tomllib
+        try:
+            tomllib.loads(worker_toml.read_text(encoding="utf-8"))
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
+            say(f"  {worker_toml} is not valid TOML ({e}).\n"
+                f"  work setup does not overwrite it: correct that line and run work setup again, or move the file away\n"
+                f"  to have a new one written from what is detected here.")
+            return 1
+    existing = config.load()
+    # 2026-11-28: the parser's default was "github", so a plain `work setup` on a file-queue machine switched it. Now: the
+    # value given, else the backend worker.toml already has (a new machine: github)
+    queue = queue or (existing.queue_backend if worker_toml.exists() else "github")
+    if not control:
+        login = gh_login() if queue == "github" and not existing.control_url else None
+        default = existing.control_url or (f"{login}/workcard-control" if login else "")
+        control = default if yes else (ask(f"Control repo (owner/name, URL or path) [{default}]: ").strip() or default)
+    if not control:
+        say("  a control repo is required: work setup --control <owner>/workcard-control")
+        return 1
+    if queue == "github" and SHORTHAND.match(control) and not Path(control).exists():
+        if not ensure_github_repo(control, confirm, say, yes=yes, create=create_control):
+            return 1
+    control_url = resolve_control(control)
+
+    say("Detecting this machine")
+    machine = detect_machine(say)
+    if worker_toml.exists():
+        update_worker_toml(worker_toml, host, machine, control_url, queue, queue_path or existing.queue_path, existing, say)
+    else:
+        write_worker_toml(worker_toml, host or existing.host or socket.gethostname(), machine, control_url,
+                          queue, queue_path or existing.queue_path)
+        say(f"  wrote {worker_toml}")
+
+    cfg = config.load()
+    ctl = ControlRepo(cfg)
+    try:
+        ctl.ensure()
+    except RuntimeError as e:
+        say(f"  control repo: {e}")
+        return 1
+    if not (ctl.root / ".git").exists():
+        say(f"  control repo: {ctl.root} is not a git clone after cloning {control_url}; check the URL and `gh auth setup-git`")
+        return 1
+    ctl.refresh()
+    ensure_team_file(ctl, machine["vendors"], repos, say, login=reviewer_login(cfg))
+    cfg = config.load()
+
+    q = make_queue(cfg)
+    for r in cfg.repos:
+        try:
+            q.ensure_labels(r.name)
+            say(f"  labels ready on {r.name}")
+        except Exception as e:
+            say(f"  could not create labels on {r.name}: {e}")
+
+    if integrate and machine["vendors"]:
+        from . import integrations
+        for v in machine["vendors"]:
+            for line in integrations.install(v):
+                say(f"  {line}")
+
+    if service is None:
+        service = confirm("Run the worker in the background at login?")
+    if service:
+        from . import service as svc
+        for line in svc.install():
+            say(f"  {line}")
+
+    from .doctor import FAIL, checks, render
+    say("\n" + ui.step("Health check"))
+    results = checks(cfg)
+    say(render(results))
+    say("\nNext: open Claude Code or Codex and type  /work-breakdown <what you want built>\n"
+        "      or try the whole flow locally first:  work demo")
+    return 1 if any(c.status == FAIL for c in results) else 0

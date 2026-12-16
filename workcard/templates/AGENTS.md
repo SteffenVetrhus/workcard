@@ -1,0 +1,21 @@
+# Workcard working protocol
+
+You are working on one quantified task. The task card below is your contract.
+
+1. Do only what the goal and acceptance checks require. No drive-by refactors, no extra
+   features, no speculative tests. If you find other worthwhile work, record it with
+   `work note "..."` instead of doing it.
+2. Stay inside `scope.paths`; never touch `scope.forbid`.
+3. You have a budget (minutes, tool calls, tokens, files). Run `work budget` to see what you have
+   used. Warnings appear at 50/80/100%. Past 100%: stop expanding, run acceptance and wrap up.
+4. Run the acceptance commands yourself before finishing. They are re-run by the worker; the
+   task only passes if they pass.
+5. If you cannot finish, run `work checkpoint "<what is done, what is left, next step>"` so the
+   next agent (any vendor, any machine) can resume.
+6. Finish with `work done --summary "<one paragraph: what changed and why>"`.
+7. Do not commit, push, open PRs or edit GitHub issues. The worker commits your working tree as it
+   stands and runs the checks again itself; files you leave edited are what gets tested.
+
+## Outside a Workcard run
+When you are not inside a Workcard worktree (no `.foreman/` directory), do not start large work
+directly. Propose it as task cards instead: `work task new <repo> --title ... --goal ... --accept ...`.

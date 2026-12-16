@@ -1,0 +1,53 @@
+name: Bug report
+description: Something Workcard did that it should not have, or did not do
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security problem, do not open an issue: see SECURITY.md (Security → Report a vulnerability).
+        Remove secrets (tokens, API keys, private repository names you do not want shown) from everything below.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what happened, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The card, setting or command that shows it. `work demo` or a minimal card is ideal.
+    validations:
+      required: false
+  - type: textarea
+    id: why
+    attributes:
+      label: Output of `work why <card>` or the worker log
+      description: Paste the relevant part. It is rendered as plain text.
+      render: text
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `work --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, Linux, macOS]
+      multiple: true
+    validations:
+      required: true
+  - type: input
+    id: vendors
+    attributes:
+      label: Agent CLIs and runners involved
+      description: For example `claude 2.x`, `codex 0.x`, Blender, Unity.
+    validations:
+      required: false

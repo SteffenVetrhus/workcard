@@ -1,0 +1,14 @@
+name: nightly-build
+description: Build the player for one platform and gate on build size and errors. Usually run from a schedule.
+params:
+  target: {default: "StandaloneWindows64", help: "Unity BuildTarget"}
+  max_build_mb: {default: "4000", help: "Build size budget in MB"}
+card:
+  title: "Nightly build ({target}) {date}"
+  goal: "A {target} player build succeeds within its size budget and without errors"
+  size: S
+  type: job
+  requires: {caps: [unity]}
+  job: {runner: unity, args: {mode: build, method: "Foreman.Tools.Editor.Build.Player", extra: ["-foremanTarget {target}"]}}
+  metrics: {build_size_mb: "<= {max_build_mb}", log_errors: "<= 0"}
+  series: "nightly-build-{target_slug}"

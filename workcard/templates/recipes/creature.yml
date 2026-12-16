@@ -1,0 +1,37 @@
+name: creature
+description: A creature - art by a person, then stats, AI behaviour and a spawn-table entry by agents.
+# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths and test names to your project.
+params:
+  name: {required: true, help: "Creature name, e.g. Bog Lurker"}
+  zone: {required: true, help: "Zone where it spawns"}
+  data_root: {default: "Assets/Game"}
+  tests_root: {default: "Assets/Tests"}
+parent:
+  title: "Creature: {name}"
+  goal: "The {name} spawns in {zone}, fights with its own behaviour and drops its loot"
+  size: L
+children:
+  - title: "{name}: model, rig and animations"
+    goal: "A rigged, animated {name} prefab exists under Art/Creatures/{name_pascal}"
+    size: M
+    requires: {agent: human}
+    allow_binary: ["{data_root}/Art/Creatures/{name_pascal}/**"]
+    scope: {paths: ["{data_root}/Art/Creatures/{name_pascal}/**"]}
+    acceptance: ["work unity test --platform EditMode --filter Creatures.{name_pascal}.PrefabExists"]
+  - title: "{name}: stats and loot data"
+    goal: "Stats and loot table assets for {name}, validated by an EditMode test"
+    size: S
+    scope: {paths: ["{data_root}/Data/Creatures/{name_pascal}/**", "{tests_root}/EditMode/Creatures/{name_pascal}*"]}
+    acceptance: ["work unity test --platform EditMode --filter Creatures.{name_pascal}.Data"]
+  - title: "{name}: AI behaviour"
+    goal: "The {name} patrols, aggroes and attacks using its stats, covered by EditMode tests of its state machine"
+    size: M
+    depends_on_local: [1]
+    scope: {paths: ["{data_root}/Scripts/AI/{name_pascal}*", "{tests_root}/EditMode/AI/{name_pascal}*"]}
+    acceptance: ["work unity test --platform EditMode --filter AI.{name_pascal}"]
+  - title: "{name}: spawn in {zone}"
+    goal: "The {zone} spawn table includes {name} with level range and respawn time"
+    size: S
+    depends_on_local: [0, 1]
+    scope: {paths: ["{data_root}/Data/Spawns/{zone_pascal}/**"]}
+    acceptance: ["work unity test --platform EditMode --filter Spawns.{zone_pascal}"]

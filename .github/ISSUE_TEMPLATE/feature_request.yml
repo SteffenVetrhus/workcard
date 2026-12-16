@@ -1,0 +1,18 @@
+name: Feature request
+description: Something Workcard should do that it does not
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and what gets in the way today. A real case helps more than a proposal.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: "Optional. How you imagine it working: a command, a setting, a card field."
+    validations:
+      required: false

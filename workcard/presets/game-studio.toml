@@ -1,0 +1,21 @@
+# Preset "game-studio": one owner directs, agent leads accept work within their level, and an automatic director
+# answers escalations at once. This is how Foreman ran before presets existed.
+#
+# Laid over team.toml with `fm studio apply --preset game-studio`: only the keys below change. Team ids, titles,
+# missions, lanes, paths, skills and owners stay as they are. A team that already accepts "high" keeps it.
+
+[preset]
+summary = "one owner directs; agent leads accept up to medium risk; an automatic director answers escalations"
+
+[studio]
+lead_amends = 1                    # a lead may fix a wrong card once
+
+[studio_defaults]                  # set only where team.toml has none
+director_agent = "claude"          # the adapter that runs the automatic director; keep yours if you have one
+director_turns = 2
+
+[team_at_least]                    # every existing team, raised where it is lower, never lowered
+accept = "medium"                  # the lead accepts low and medium risk on its own
+
+[team_defaults]                    # every existing team that has none
+lead = "claude"                    # the vendor that runs the lead's reviews

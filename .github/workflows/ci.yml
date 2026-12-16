@@ -1,0 +1,134 @@
+# Pull requests run the checks that catch most breakage cheaply: Linux on the oldest and newest supported Python,
+# and Windows (where most workers run) on the oldest. main, the weekly run and a manual run add macOS, every
+# Python version and the slow multi-machine suite.
+# In a public repository the runners cost nothing, so every job runs by itself there. In a private copy the jobs run
+# only when started by hand (Actions tab); `make check` runs the same lint, type check, docs check and fast suite.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"          # Mondays 04:17 UTC: the full matrix, so a new runner image or dependency is caught
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON: python                    # the Makefile's interpreter: the one setup-python put on PATH
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  lint:
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: make install
+      - run: make lint
+      - run: make typecheck
+      - run: make docs-check
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.python }})
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        python: ${{ github.event_name == 'pull_request' && fromJSON('["3.11", "3.13"]') || fromJSON('["3.11", "3.12", "3.13"]') }}
+        exclude:
+          # on a pull request Windows runs the oldest supported Python only (see the top of this file)
+          - os: ${{ github.event_name == 'pull_request' && 'windows-latest' || 'none' }}
+            python: "3.13"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: git identity for the tests' own repositories
+        run: |
+          git config --global user.name "Workcard CI"
+          git config --global user.email "ci@workcard.invalid"
+          git config --global init.defaultBranch main
+      - name: make (Windows)
+        if: runner.os == 'Windows'
+        run: command -v make || choco install make -y --no-progress
+      - run: make install
+      - name: make test (with coverage on Linux and the newest Python)
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ] && [ "${{ matrix.python }}" = "3.13" ]; then
+            make coverage
+            python -m coverage report --format=total | xargs -I{} echo "Line coverage of workcard/: {}%" >> "$GITHUB_STEP_SUMMARY"
+          else
+            make test
+          fi
+      - name: upload the coverage report
+        if: runner.os == 'Linux' && matrix.python == '3.13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  slow:
+    if: ${{ github.event_name != 'pull_request' && (!github.event.repository.private || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: git identity for the tests' own repositories
+        run: |
+          git config --global user.name "Workcard CI"
+          git config --global user.email "ci@workcard.invalid"
+          git config --global init.defaultBranch main
+      - run: make install
+      - run: make test-slow
+
+  smoke:
+    name: smoke (${{ matrix.os }})
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: git identity for the demo's sandbox repositories
+        run: |
+          git config --global user.name "Workcard CI"
+          git config --global user.email "ci@workcard.invalid"
+      - name: make (Windows)
+        if: runner.os == 'Windows'
+        run: command -v make || choco install make -y --no-progress
+      - run: python -m pip install -q build
+      - run: make smoke
