@@ -141,14 +141,15 @@ def test_a_run_file_that_is_a_link_is_not_copied_into_the_control_repo(tmp_path,
     except (OSError, NotImplementedError) as e:
         pytest.skip(f"no symbolic links here: {e}")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key-value-0001")
-    (run_dir / "notes.md").write_text("- the key is dummy-api-key-value-0001\n")
+    (run_dir / "notes.md").write_bytes(b"- the key is dummy-api-key-value-0001\r\n")       # as a Windows editor saves it
     (run_dir / "result.json").write_text("{}")
     (run_dir / "ledger.jsonl").write_text("".join(f'{{"n": {i}, "pad": "{"x" * 100}"}}\n' for i in range(RUN_FILE_MAX // 100)))
     ctl = LocalControl(Config(home=tmp_path / "home", host="lap1"))
     ctl._copy_run(ctl.root, K, "r1", run_dir)
     dest = ctl.root / "runs" / "acme__app" / "1" / "r1"
     assert not (dest / "checkpoint.md").exists()
-    assert (dest / "notes.md").read_text() == "- the key is ***\n" and (dest / "result.json").read_text() == "{}"
+    assert (dest / "notes.md").read_bytes() == b"- the key is ***\r\n"       # its line endings as they were, not doubled
+    assert (dest / "result.json").read_text() == "{}"
     kept = (dest / "ledger.jsonl").read_bytes()
     assert len(kept) <= RUN_FILE_MAX and kept.startswith(b'{"n": ') and kept.endswith(b"\n")     # its end, whole lines
 

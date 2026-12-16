@@ -456,3 +456,24 @@ def test_a_read_only_dashboard_prints_the_plain_address(studio):
         assert srv.open_url == f"http://127.0.0.1:{port}/" and token == ""
     finally:
         srv.shutdown()
+
+
+def test_a_refused_request_is_read_before_it_is_answered_and_only_post_acts(studio):
+    """A refusal sent with the body unread made the system reset the connection, so the client saw the reset and not
+    the 403 (2026-12-16, macOS). The body is large here, so an unread one would not fit in a socket buffer."""
+    cfg, q, ctl = studio
+    verified(ctl, q)
+    srv, port, token = serve(cfg, q, ctl)
+    big = {"action": "cancel", "key": K, "pad": "x" * 60_000}
+    try:
+        for _ in range(5):
+            assert post(port, big, "wrong")[0] == 403
+        for method in ("PUT", "PATCH", "DELETE"):                # with the right token too: nothing but POST acts
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/action", data=json.dumps(big).encode(), method=method,
+                                         headers={"Content-Type": "application/json", "X-Foreman-Token": token})
+            with pytest.raises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            assert e.value.code == 405
+        assert ctl.task(K)["state"] == "verified"
+    finally:
+        srv.shutdown()

@@ -1524,7 +1524,8 @@ class ControlRepo:
                 size = src.stat().st_size
                 if name.endswith(".md"):
                     text = src.read_bytes()[-RUN_FILE_MAX:].decode("utf-8", errors="replace")
-                    (dest / name).write_text(_redact_run_text(self.cfg, text), encoding="utf-8")
+                    # as bytes: written as text, Windows turned the file's own \r\n into \r\r\n
+                    (dest / name).write_bytes(_redact_run_text(self.cfg, text).encode("utf-8"))
                 elif size <= RUN_FILE_MAX:
                     shutil.copyfile(src, dest / name)
                 elif name.endswith(".jsonl"):

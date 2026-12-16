@@ -1605,21 +1605,36 @@ def make_server(cfg, queue, control, port: int = 8765, repo: str | None = None, 
             return (self.headers.get("Host", "").lower() in extra_hosts
                     and (not origin or origin.split("://", 1)[-1].lower() in extra_hosts))
 
+        def _body(self) -> bytes | None:
+            """The request's body (at most 64 kB), or None when it cannot be read. It is read before any answer, a
+            refusal included: answering first and closing with the body unread makes the system reset the connection,
+            and the client then sees the reset instead of the 403 or 405 (2026-12-16: the first run on macOS)."""
+            try:
+                return self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 64_000)))
+            except (ValueError, OSError):
+                return None
+
+        def _not_allowed(self):
+            self._body()
+            self._read_only()
+
         def do_POST(self):
             path = self.path.split("?", 1)[0]
+            raw = self._body()
             if read_only or path != "/api/action":
                 return self._read_only()
             if not self._local() or not secrets.compare_digest(_ascii(self.headers.get("X-Foreman-Token", "")), token):
                 return self._send(403, b'{"ok": false, "message": "not allowed"}', "application/json")
             try:
-                n = min(int(self.headers.get("Content-Length") or 0), 64_000)
-                body = json.loads(self.rfile.read(n) or b"{}")
+                if raw is None:
+                    raise ValueError("no readable body")
+                body = json.loads(raw or b"{}")
             except ValueError:
                 return self._send(400, b'{"ok": false, "message": "bad request"}', "application/json")
             code, out = act(body if isinstance(body, dict) else {})
             self._send(code, redact(json.dumps(out), names).encode("utf-8"), "application/json")
 
-        do_PUT = do_PATCH = do_DELETE = _read_only
+        do_PUT = do_PATCH = do_DELETE = _not_allowed
 
         def log_message(self, *args):
             pass
