@@ -111,6 +111,8 @@ Each entry of `acceptance` and `generate`. A plain string is short for `{cmd: ".
 | `unity` | boolean |  | `true`: the check takes the machine's Unity slot. Left out: decided from the command. |
 | `when` | list of strings |  | `generate` steps only: run the step when the card's scope or its changes match these globs. |
 
+A check and a generate step can read which card, branch and commit they run for from their environment: `WORKCARD_CARD`, `WORKCARD_BRANCH`, `WORKCARD_TESTED_SHA` and the others in [The card's context](environment-variables.md#the-cards-context). Not all of them are set in the merge queue.
+
 ## Scope
 
 The `scope` table.

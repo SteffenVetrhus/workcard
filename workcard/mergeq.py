@@ -92,6 +92,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import approval, mergegate, state, testscope, verify
+from .names import card_env
 from .util import ProcessScope, iso, match_any, read_json, run, tail, write_json
 
 LEASE_S = 1800
@@ -654,7 +655,7 @@ class MergeQueue:
                     return self._failed(rec, head, "conflict",
                                         f"conflicts with {base} in: {', '.join(files[:8]) or '(see git)'}", card, files=files)
                 self.log(f"{key}: conflict only in generated files ({', '.join(resolved[:4])}); regenerating them")
-            stages = self._check(clone, card, repo, trusted)
+            stages = self._check(clone, card, repo, trusted, key=key)
             note = getattr(self.w, "_note_checks", None)     # a second opinion on this host (suspect.py, #68)
             if note:
                 note(clone, "HEAD", key, stages, "merge")
@@ -787,9 +788,11 @@ class MergeQueue:
                 out.setdefault(cmd, f"skipped (passed on an earlier merge attempt onto {str(fail.get('base'))[:12]})")
         return out
 
-    def _check(self, clone: Path, card, repo: str, trusted: dict | None = None) -> list[dict]:
+    def _check(self, clone: Path, card, repo: str, trusted: dict | None = None, key: str | None = None) -> list[dict]:
         """Run the card's generate steps and checks on the merged tree. A Unity-heavy check named in `trusted` is
-        not run: its stage says `skipped` and why. Each check's stage says whether it is heavy."""
+        not run: its stage says `skipped` and why. Each check's stage says whether it is heavy. The checks are told
+        which card they run for (`key`) and the commit they run on; there is no run here, so no branch, run id or run
+        folder (names.CARD_ENV)."""
         if card is None:
             return [{"cmd": "(card unreadable)", "status": "failed",
                      "tail": getattr(self, "_card_why", "") or "the task's card could not be parsed"}]
@@ -798,7 +801,8 @@ class MergeQueue:
         checks, missing = self.w.resolve_checks(card)
         if missing:
             return [{"cmd": ", ".join(missing), "status": "failed", "tail": f"no command for {self.w.platform}"}]
-        env = self.w.scrubbed_env()
+        about = {"CARD": key, "NUMBER": key.rpartition("#")[2], "REPO": repo} if key else {}
+        env = card_env(self.w.scrubbed_env(), about)
         scope = self.w._merge_scope = ProcessScope()     # the worker stops it when it abandons its work
         gate = self.w._check_gate(scope)
         generated = verify.run_stages(gen_steps, clone, env, {}, self.w.redact, scope=scope, gate=gate)
@@ -810,6 +814,7 @@ class MergeQueue:
             self._git(clone, "add", "-A")
             self._git(clone, "-c", "commit.gpgsign=false", "commit", "-q", "--amend", "--no-edit", "--no-verify")
         tested = self._git(clone, "rev-parse", "HEAD", check=False).stdout.strip()     # the commit the checks run on
+        env = card_env(env, {**about, "TESTED_SHA": tested})
         trusted = trusted or {}
         skip = {i for i, a in enumerate(checks) if a.unity and a.cmd in trusted}
         to_run = [a for i, a in enumerate(checks) if i not in skip]

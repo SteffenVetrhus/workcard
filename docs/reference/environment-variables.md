@@ -62,18 +62,52 @@ the worker.
 
 | Variable | Read by / set for | What it does |
 |---|---|---|
-| `WORKCARD_RUN_DIR` | Every agent session Workcard starts on a machine: builds, lead and role reviews, triage, the automatic director, and the command that starts a `cloud` session | The run folder, which holds the run's `card.json` and its ledger. |
+| `WORKCARD_RUN_DIR` | Every agent session Workcard starts on a machine: builds, lead and role reviews, triage, the automatic director, and the command that starts a `cloud` session. Also a card's checks, generate steps and jobs | The run folder, which holds the run's `card.json` and its ledger. |
 | `PATH` | The same sessions | The folder of the Python that runs Workcard is put first, so the agent can start `work`. |
 | The target names in `env_from` | The vendor's agent sessions | Each is set from its source variable, for example `ANTHROPIC_API_KEY` from `WORKCARD_CLAUDE_API_KEY`. |
 | `WORKCARD_RUN_MARK` | A card's build agent, its checks, generate steps and jobs | `<Workcard home>\|<run id>`. Every process a run starts inherits it, so the worker can find and stop what a run left behind. |
 | `BLENDER` | A card's build agent, checks, generate steps and jobs | The path of Blender from `[tools]` or from detection, so a repository's scripts need not assume an install folder. Not set when the worker's environment already has it or no usable Blender is known. |
 | `WORKCARD_UNITY_SLOT` | A Unity-heavy check or a Unity job | `1` while the worker holds the machine's Unity slot for it. `work unity test` inside such a check then runs at once and does not wait for the slot a second time. |
-| `WORKCARD_RUN_ID` | The command that starts a `cloud` session | The id of the run. |
+| `WORKCARD_CARD`, `WORKCARD_NUMBER`, `WORKCARD_REPO`, `WORKCARD_BRANCH`, `WORKCARD_GENERATION`, `WORKCARD_RUN_ID`, `WORKCARD_BASE_SHA`, `WORKCARD_TESTED_SHA` | A card's checks, generate steps and jobs, its build agent, and the command that starts a `cloud` session | The card's context. See [The card's context](#the-cards-context) for the values and for where each one is set. |
 | `WORKCARD_HANDOFF` | The command that starts a `cloud` session | The name of the handoff branch the session works on. |
-| `WORKCARD_REPO` | The command that starts a `cloud` session | The code repo, as `owner/repo`. |
 | `WORKCARD_HOME` | The command that starts a `cloud` session; the update script | The Workcard home of the worker. |
 | `WORKCARD_SESSION`, `WORKCARD_SESSION_ID` | The worker's own record of a cloud run | The URL or id of the cloud session, kept by the worker once the session exists. Workcard does not pass them to another process. |
 | `GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GH_PROMPT_DISABLED` | Workcard's own `git` and `gh` commands | Set to `0`, `never` and `1`, so git, the credential manager and `gh` never wait for a person. |
+
+### The card's context
+
+A check, a generate step, a job and the build agent can read which card they work for. A check that
+writes a report per card, or tags an upload with the card number, reads these and does not guess from
+the branch name.
+
+| Variable | Value |
+|---|---|
+| `WORKCARD_CARD` | The card, as `owner/repo#n`. |
+| `WORKCARD_NUMBER` | The card's number, `n`. |
+| `WORKCARD_REPO` | The code repo, as `owner/repo`. |
+| `WORKCARD_BRANCH` | The branch of this generation, `fm/<owner>/<repo>/<n>/g<generation>`. |
+| `WORKCARD_GENERATION` | The generation of the card this run is. |
+| `WORKCARD_RUN_ID` | The id of the run. |
+| `WORKCARD_BASE_SHA` | The commit the run started from. |
+| `WORKCARD_TESTED_SHA` | The commit being checked. |
+| `WORKCARD_RUN_DIR` | The run folder. |
+
+Checks run in four places, and not every variable exists in each. A variable that is not set is
+absent, not empty.
+
+| Where | Set | Not set |
+|---|---|---|
+| A card's run: the checks on the commit the worker made | All nine. | |
+| A card's run: generate steps and jobs | All but one. | `WORKCARD_TESTED_SHA`: the commit does not exist yet. |
+| The pre-flight: the checks and generate steps on the untouched base | All nine. `WORKCARD_TESTED_SHA` equals `WORKCARD_BASE_SHA`. | |
+| The [merge queue](../how-to/enable-the-merge-queue.md): the card's checks on the merged result | `WORKCARD_CARD`, `WORKCARD_NUMBER`, `WORKCARD_REPO`, and for the checks `WORKCARD_TESTED_SHA`, the merged commit. | `WORKCARD_BRANCH`, `WORKCARD_GENERATION`, `WORKCARD_RUN_ID`, `WORKCARD_BASE_SHA`, `WORKCARD_RUN_DIR`: the merge queue has no run. |
+| The build agent's session | All but one. | `WORKCARD_TESTED_SHA`. |
+
+A check that also runs in the merge queue must not require the variables of a run. For example, a
+check that writes into `WORKCARD_RUN_DIR` writes into a temporary folder when the variable is absent.
+
+Workcard sets these after it has removed the secrets, and removes every one it does not set. A variable
+of the same name on the machine never reaches a check. None of them is a secret.
 
 ## Variables Workcard removes
 

@@ -80,6 +80,24 @@ def secret_env(name: str, environ=None) -> str:
     return old if environ.get(old) and not environ.get(new) else new
 
 
+# -- the card's context, for the processes of a run ------------------------------------------------------------------------
+# What a check, a generate step, a job or the build session may read about the card it works for (WORKCARD_CARD, ...).
+# Not every name exists everywhere: a generate step has no tested commit yet, and the merge queue has no run, so no
+# branch, generation, run id, base or run folder (docs/reference/environment-variables.md has the table).
+CARD_ENV = ("CARD", "NUMBER", "REPO", "BRANCH", "GENERATION", "RUN_ID", "BASE_SHA", "TESTED_SHA", "RUN_DIR")
+
+
+def card_env(env: dict, values: dict) -> dict:
+    """`env` with the card's context set from `values` ({"CARD": "owner/repo#n", ...}), under both names. Every name of
+    CARD_ENV that `values` lacks is removed: "not set" means absent, and a variable of the same name on the machine
+    (or inherited from a session the worker was started in) never reaches a check in its place."""
+    out = {k: v for k, v in env.items() if not any(k.upper() == key for name in CARD_ENV for key in env_keys(name))}
+    for name in CARD_ENV:
+        if values.get(name) not in (None, ""):
+            out.update(both(name, str(values[name])))
+    return out
+
+
 # -- the home folder -------------------------------------------------------------------------------------------------------
 HOME_DIR, OLD_HOME_DIR = ".workcard", ".foreman"
 

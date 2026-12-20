@@ -73,6 +73,7 @@ class Running:
     review_slot: bool = False           # the review moved it from its agent slot to a `review` slot
     branch_head: str = ""               # the base branch's head, when the run's base is that plus accepted dependencies
     built_on: str = ""                  # note for the agent: the accepted work its worktree already contains
+    card_env: dict = field(default_factory=dict)   # the card's context for the run's processes (names.CARD_ENV)
 
 
 class NotFresh(RuntimeError):

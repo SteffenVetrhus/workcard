@@ -186,10 +186,13 @@ class VendorsMixin:
         return self._acting(team.lead, "lead_fallback")
 
     # -- secrets ------------------------------------------------------------------------------
-    def scrubbed_env(self, r: "Running | None" = None) -> dict:
+    def scrubbed_env(self, r: "Running | None" = None, tested_sha: str | None = None) -> dict:
         """Environment for acceptance commands and jobs: they run code the agent may have
-        written, so no API keys or GitHub tokens. With a run, its processes carry the run's mark (see _leftovers)."""
+        written, so no API keys or GitHub tokens. With a run, its processes carry the run's mark (see _leftovers)
+        and the card's context (names.CARD_ENV: WORKCARD_CARD, WORKCARD_BRANCH, ...), set after the scrubbing so that
+        nothing on the machine stands in for it. `tested_sha` is the commit a check runs on, once there is one."""
         env = {k: v for k, v in os.environ.items() if k.upper() not in self.secret_names}
+        env = names.card_env(env, {**(getattr(r, "card_env", None) or {}), "TESTED_SHA": tested_sha})
         if r is not None:
             env.update(names.both(RUN_MARK_ENV, run_mark(self.cfg.home, r.run_id)))
         env.update(self._tool_env(env))                # issue 108: a check finds Blender through BLENDER, wherever it is

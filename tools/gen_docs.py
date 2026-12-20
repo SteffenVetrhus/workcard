@@ -304,6 +304,11 @@ def gen_card() -> str:
                 kind = "card number"
             out.append(f"| `{name}` | {kind or _type(info.annotation)} | {_default(info)} | {cell(doc[name])} |")
         out.append("")
+        if yaml_key == "acceptance":
+            out += ["A check and a generate step can read which card, branch and commit they run for from their "
+                    "environment: `WORKCARD_CARD`, `WORKCARD_BRANCH`, `WORKCARD_TESTED_SHA` and the others in "
+                    "[The card's context](environment-variables.md#the-cards-context). Not all of them are set in "
+                    "the merge queue.", ""]
     out += ["## Default budgets by size", "",
             "`work task new` and the planner start from these. `work stats` shows what past runs really used.", "",
             "| Size | Minutes | Tool calls | Tokens | Files |", "|---|---|---|---|---|"]

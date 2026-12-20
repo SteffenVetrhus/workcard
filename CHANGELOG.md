@@ -6,7 +6,11 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- Checks, generate steps, jobs and the build agent can read the card they work for from their environment:
+  `WORKCARD_CARD`, `WORKCARD_NUMBER`, `WORKCARD_REPO`, `WORKCARD_BRANCH`, `WORKCARD_GENERATION`, `WORKCARD_RUN_ID`,
+  `WORKCARD_BASE_SHA`, `WORKCARD_TESTED_SHA` and `WORKCARD_RUN_DIR`. The merge queue sets the card, the repo and the
+  merged commit only. See "The card's context" in the environment variable reference. (#3)
 
 ## 0.2 (2026-12-16): the first public version
 

@@ -97,6 +97,8 @@ class RunsMixin:
                     "code_repo": card.repo or issue.repo, "started_at": iso()}
             led = Ledger.create(run_dir, self.effective_card(card), meta, measures=self._measures(r.vendor, r))
             r.run_dir = run_dir
+            r.card_env = {"CARD": issue.key, "NUMBER": issue.number, "REPO": meta["code_repo"], "BRANCH": branch,
+                          "GENERATION": r.generation, "RUN_ID": r.run_id, "BASE_SHA": base_sha, "RUN_DIR": run_dir}
             prev = self.control.latest_checkpoint(issue.key)
             r.card_digest = approval.digest(issue)          # the text this run follows (it was approved)
             if r.lost or not self.control.record_base(issue.key, r.run_id, r.generation, base_sha, r.card_digest) \
@@ -211,7 +213,7 @@ class RunsMixin:
                 if names_missing_path(a.cmd or "", wt):
                     continue                                   # it checks a file the card creates: red on the base by design
                 trial = a.model_copy(update={"timeout_s": int(min(a.timeout_s, remaining))})
-                st = verify.run_stages([trial], wt, self.scrubbed_env(r), {k: v for k, v in baselines.items() if v},
+                st = verify.run_stages([trial], wt, self.scrubbed_env(r, base_sha), {k: v for k, v in baselines.items() if v},
                                        self.redact, scope=r.procs, rerun_failed=self.rerun_failed)[0]
                 st["phase"] = "preflight"
                 stages.append(st)
@@ -567,13 +569,21 @@ class RunsMixin:
             d.pop("generate", None)
         return d
 
+    @staticmethod
+    def _session_card_env(r) -> dict:
+        """The card's context for the build session, under the first names (Adapter.env gives the process both). The run
+        folder is the adapter's to set, and there is no tested commit while the agent works."""
+        return {names.OLD_ENV_PREFIX + k: str(v) for k, v in (getattr(r, "card_env", None) or {}).items()
+                if k not in ("RUN_DIR", "TESTED_SHA")}
+
     def _run_agent(self, issue, card, r, wt, run_dir, led, prompt) -> None:
         adapter = self._adapter_of(r)
         if getattr(adapter, "remote", False):
             return self._run_cloud(issue, card, r, wt, run_dir, led, prompt, adapter)
         (run_dir / "TASK.md").write_text(prompt, encoding="utf-8")
         ctx = RunContext(issue.key, wt, run_dir, prompt, led, run_dir / "agent.log",
-                         env={**names.both(RUN_MARK_ENV, run_mark(self.cfg.home, r.run_id)), **self._tool_env()},
+                         env={**names.both(RUN_MARK_ENV, run_mark(self.cfg.home, r.run_id)), **self._tool_env(),
+                              **self._session_card_env(r)},
                          private_dir=self._private_dir(issue.key, r.run_id))
         adapter.prepare(ctx)
         tree = None
@@ -622,7 +632,7 @@ class RunsMixin:
             return
         brief_sha = self._git(wt, "rev-parse", "HEAD").stdout.strip()
         ctx = RunContext(issue.key, wt, run_dir, brief, led, run_dir / "agent.log",
-                         env={"FOREMAN_RUN_ID": r.run_id, "FOREMAN_HANDOFF": handoff,
+                         env={**self._session_card_env(r), "FOREMAN_RUN_ID": r.run_id, "FOREMAN_HANDOFF": handoff,
                               "FOREMAN_REPO": card.repo or issue.repo, "FOREMAN_HOME": str(self.cfg.home)})
         # ctx.env uses the first names inside the worker; the agent's process gets both (Adapter.env, names.both)
         result_sha, reason = None, ""
@@ -846,7 +856,7 @@ class RunsMixin:
         run_cmds = affected.apply(check_cmds, narrowing)
         baselines = {ran.cmd: verify.read_baseline(self.control.root, code_repo, a.cmd)
                      for a, ran in zip(check_cmds, run_cmds)}
-        checked = verify.run_stages(run_cmds, wt, self.scrubbed_env(r),
+        checked = verify.run_stages(run_cmds, wt, self.scrubbed_env(r, tested_sha),
                                     {k: v for k, v in baselines.items() if v}, self.redact,
                                     skip_all=bool(job and not job.ok) or gen_failed,
                                     scope=r.procs, gate=gate, rerun_failed=self.rerun_failed)
