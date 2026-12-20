@@ -70,6 +70,7 @@ The other paths in the table appear when the feature that writes them is first u
 | `mandate-alerts/<slug>/*.json` | A marker for each limit or warning already announced on the milestone's issue. | The first worker to announce it. |
 | `handoffs/<slug>/<sha>.json` | One handoff per candidate commit. `work handoff` prints the three most recent. | The first worker to see the candidate ready. |
 | `feedback/<slug>/*.json` | Each `work feedback` entry for a milestone. | `work feedback`. |
+| `sources/<owner>__<repo>/<n>.json` | A plain issue that was planned from: the epic filed for it, earlier epics, and which comments the source has been sent. Keeps a source from being planned twice. | `work plan --from`, the MCP tool `foreman_plan_context`, the worker. |
 | `followups/<scope>.json` | The follow-up notes collected for one Follow-ups card. | The worker, when a card with follow-up notes is accepted. |
 | `limits/<vendor>.json` | A vendor's usage limit: the message and when it lifts. | The worker that hit the limit; `work limits clear <vendor>` removes it. |
 | `notify/<id>.json` | One record per notice: its text, whether it was sent and how many posts were tried. | The first worker to see the event. |

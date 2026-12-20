@@ -40,7 +40,8 @@ created acme/game#2 [epic] fm:proposed
 ```
 
 An existing issue with a card in its body works as well. The scope warning does not matter for a
-parent: a parent never runs.
+parent: a parent never runs. For an issue someone wrote in plain words, see
+[Plan from a plain issue](#plan-from-a-plain-issue).
 
 ### 2. Break it down
 
@@ -298,6 +299,47 @@ running or verified, `work approve` prints a second line with the command to use
 
 To move a card to another machine without touching its text, use
 [`work pin`](coordinate-parallel-work.md#run-a-card-on-chosen-machines): a pin keeps the approval.
+
+## Plan from a plain issue
+
+Someone who is not a developer files an issue in plain words, with a screenshot. You want a plan from
+it, and you want their issue to stay theirs: no YAML block above their text, no `fm:*` labels.
+
+```bash
+work plan --from acme/app#412 --into acme/app-cards
+```
+
+```text
+acme/app#412 is planned from as acme/app-cards#7 (it is not edited)
+```
+
+`work plan --from` files a new epic and plans it like any other card. In Claude Code or Codex,
+`/work-breakdown acme/app#412` does the same for an issue that is not a card.
+
+- **The source is never edited.** The epic is a new issue with `source: acme/app#412` on its card.
+  `--into` names the repo it and its cards are filed in; without it they go into the source's repo.
+- **The author's words are in the epic's notes**: the title, the text and the comments, oldest
+  first, each with its author. The planner reads them, and you see them when you approve. It is a
+  copy as of that moment.
+- **Only some comments are copied**: those of the source's author, and those of owners, members and
+  collaborators of the source's repo. The others are counted in one line. On a public repo anyone
+  can comment, and that text would otherwise reach the planning prompt. HTML comments in the source
+  are shown as text, so nothing in the copy is hidden from you.
+- **The work happens in the source's repo.** With `--into` another repo, the epic's `repo` is the
+  source's repo, and every child the plan files gets it.
+- **A source is planned once.** A second `work plan --from` for the same issue is refused and names
+  the epic. `--again` files a new epic from the source as it is now.
+- **The author hears twice**, as comments on the source: when the plan is filed (with the tree, and
+  that nothing runs until it is approved), and when the work is done or the epic is cancelled.
+  `[cards] source_comment = false` in `team.toml` turns that off, and a table sets the words:
+
+```toml
+[cards]
+source_comment = { planned = "Takk! Planlagt som {epic}: {url}", done = "Ferdig: {epic}" }
+```
+
+`work plan --from acme/app#412 --no-plan` files the epic and stops, so you can plan it later with
+`work plan`. `work status` and `work why` name the source next to the epic.
 
 ## Add your own planning rules
 

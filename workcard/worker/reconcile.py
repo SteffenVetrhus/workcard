@@ -340,6 +340,10 @@ class ReconcileMixin:
                 if self.control.set_task_state(i.key, "done", expect=(None, "ready", "planned"), kind="parent"):
                     recs[i.key] = self.control.task(i.key)
                     self.log(f"{i.key}: all children delivered -> done")
+                    if getattr(cards.get(i.key), "source", None):      # planned from a plain issue: its author hears
+                        from .. import sources
+                        if sources.tell(self.cfg, self.queue, self.control, cards[i.key], i.key, "done"):
+                            self.log(f"{i.key}: told its source {cards[i.key].source} that the work is done")
         self._follow_github_closes(repo, issues, recs)
         # merges are established by git ancestry of the accepted commit, never by a label
         accepted = [r for r in recs.values() if r.get("state") == "accepted"]

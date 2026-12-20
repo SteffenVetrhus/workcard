@@ -1253,7 +1253,24 @@ def _milestone_warnings(a, card) -> list[str]:
 def cmd_plan(a):
     from .planner import plan, render_nodes
     cfg, queue, control = _ctx()
-    repo, n = _key(a.target)
+    if a.source:
+        # a plain issue stays as its author wrote it: a new epic is planned from it (sources.py)
+        from . import sources
+        from .approval import signer
+        if a.target:
+            raise SystemExit("give the card to split, or --from <plain issue>, not both")
+        try:
+            repo, n = sources.adopt(cfg, queue, control, a.source, a.into, a.again, by=signer(cfg))
+        except sources.SourceError as e:
+            raise SystemExit(str(e))
+        print(f"{a.source} is planned from as {repo}#{n} (it is not edited)")
+        if a.no_plan:
+            print(f"plan it when you are ready: work plan {repo}#{n}")
+            return
+    elif not a.target:
+        raise SystemExit("give the card to split, or --from <plain issue>")
+    else:
+        repo, n = _key(a.target)
     nodes = plan(cfg, queue, control, repo, n, a.vendor, a.from_file, cwd=a.cwd, recursive=a.recursive)
     print(f"{repo}#{n} split into:")
     print("\n".join(render_nodes(nodes)))
@@ -1864,6 +1881,8 @@ def why_lines(cfg, key: str, d: dict, verbose: bool = False, w: int | None | str
     fit = (lambda t: sk(t)) if verbose else (lambda t: con.fit(sk(t), w))
     move = d.get("move") or {}
     out = [fit(con.paint(con.short_key(key, repos), "bold") + "  " + d.get("title", ""))]
+    if d.get("source"):                                  # an epic planned from a plain issue (sources.py)
+        out.append(fit("  " + con.paint("planned from: ", "accent") + str(d["source"])))
     if move.get("who"):
         out.append(fit("  " + con.paint("next move: ", "accent") + f"{move['who']}: {move.get('why')}"))
     marks = {STOP: ("fail", "err"), WARN: ("warn", "warn"), RUN: ("run", "accent"), OK: ("ok", "ok"), NOTE: ("dot", "dim")}
@@ -2338,7 +2357,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_task_lint)
 
     s = sub.add_parser("plan", help="split any card into a tree of proposed children")
-    s.add_argument("target", help="the card to split. `owner/repo#n`, or `n` or `#n` when one code repo is configured.")
+    s.add_argument("target", nargs="?", help="the card to split. `owner/repo#n`, or `n` or `#n` when one code repo is configured.")
+    s.add_argument("--from", dest="source", metavar="ISSUE",
+                   help="plan from a plain issue (`owner/repo#n`) and keep it as it is: a new epic is filed with the "
+                        "issue's text in its notes, and the issue is told what became of it")
+    s.add_argument("--into", metavar="REPO", help="with --from: the repo the epic and its cards are filed in (default: the issue's repo)")
+    s.add_argument("--again", action="store_true", help="with --from: file a new epic although the issue was planned before")
+    s.add_argument("--no-plan", dest="no_plan", action="store_true", help="with --from: file the epic and stop; plan it later")
     s.add_argument("--recursive", action="store_true", help="keep splitting until every leaf is S or M")
     s.add_argument("--vendor", help="the vendor that plans. Left out: the first vendor in `prefer`, else the first in `vendors`.")
     s.add_argument("--from-file", help="use a JSON breakdown instead of asking an agent")

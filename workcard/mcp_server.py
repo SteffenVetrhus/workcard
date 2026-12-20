@@ -47,8 +47,14 @@ TOOLS = [
      _schema({"repo": REPO, "title": {"type": "string"}, "card": {"type": "object"},
               "notes": {"type": "string"}}, ["title", "card"])),
     ("foreman_plan_context", "Everything needed to break down one issue: its card, notes, rules, the "
-                             "JSON shape for children, allowed child sizes and calibrated budgets.",
-     _schema({"repo": REPO, "number": NUMBER}, ["number"])),
+                             "JSON shape for children, allowed child sizes and calibrated budgets. For a plain "
+                             "issue that is not a card, pass `source` (owner/repo#n) in place of `number`: the issue "
+                             "is left as its author wrote it, a new epic is filed from it (in `into`, default the "
+                             "issue's repo) with the issue's text in its notes, and the result's `key` is that epic: "
+                             "submit the plan for it.",
+     _schema({"repo": REPO, "number": NUMBER, "source": {"type": "string", "description": "a plain issue, owner/repo#n"},
+              "into": {"type": "string", "description": "owner/name of the repo the epic is filed in"},
+              "again": {"type": "boolean", "description": "file a new epic although the source was planned before"}})),
     ("foreman_submit_plan", "Validate and file a breakdown (children may nest under L/epic items). "
                             "Children are filed as fm:proposed; the parent becomes fm:planned.",
      _schema({"repo": REPO, "number": NUMBER, "children": {"type": "array", "items": {"type": "object"}}},
@@ -231,6 +237,8 @@ def call(name: str, args: dict) -> str:
         from .board import status_lines
         return "\n".join(status_lines(cfg, queue, control, args.get("repo"), args.get("include_closed", False)))
 
+    if name == "foreman_plan_context" and args.get("source") and not args.get("repo"):
+        args = {**args, "repo": str(args["source"]).rpartition("#")[0]}      # a plain issue names its own repo
     repo = _repo(cfg, args)
     try:
         if name == "foreman_task_result":
@@ -257,7 +265,26 @@ def call(name: str, args: dict) -> str:
             return f"created {repo}#{n} [{card.size}] fm:proposed.{hint}" + _warnings_text(card, filing_warnings(card, cfg, repo) + wide)
         if name == "foreman_plan_context":
             from . import recipes
-            ctx = planner.plan_context(queue, control, repo, args["number"], cfg, Path.cwd())
+            number = args.get("number")
+            source = args.get("source")
+            if not source and number is not None:
+                from .taskspec import extract_yaml    # a plain issue named by its number is planned from, not rewritten
+                if extract_yaml(queue.get(repo, number).body) is None:
+                    source = f"{repo}#{number}"
+            if source:
+                from . import sources
+                from .approval import signer
+                try:
+                    repo, number = sources.adopt(cfg, queue, control, source, args.get("into"), bool(args.get("again")),
+                                                 by=signer(cfg))
+                except sources.SourceError as e:
+                    raise ToolError(str(e))
+            elif number is None:
+                raise ToolError("give `number` (a card) or `source` (a plain issue, owner/repo#n)")
+            ctx = planner.plan_context(queue, control, repo, number, cfg, Path.cwd())
+            if source:
+                ctx["planned_from"] = (f"{source} was left as it is. {ctx['key']} is the new epic filed from it, with the "
+                                       f"issue's text in `notes`: submit the plan with repo={repo!r}, number={number}.")
             ctx["recipes"] = [r.summary() for r in recipes.find(cfg, repo).values()]
             ctx["recipe_hint"] = ("If a child matches a recipe, leave it out of the breakdown and file it "
                                   "afterwards with foreman_recipe_new (cheaper and consistent).")
@@ -275,7 +302,7 @@ def call(name: str, args: dict) -> str:
             lines = [f"filed {repo}#{n} (proposed)"] + planner.render_nodes(nodes)
             return "\n".join(lines) + f"\n\nShow the user; after they approve: foreman_approve(number={n})."
         if name == "foreman_submit_plan":
-            nodes = planner.file_plan(queue, repo, args["number"], args["children"], cfg)
+            nodes = planner.file_plan(queue, repo, args["number"], args["children"], cfg, control=control)
             pending = [n.number for n in planner._walk(nodes) if n.needs_plan]
             msg = "\n".join(planner.render_nodes(nodes))
             if pending:

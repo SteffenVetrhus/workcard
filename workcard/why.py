@@ -403,7 +403,7 @@ def explain(cfg, queue, control, key: str, detail: dict | None = None) -> list[s
     if detail is not None:
         claim = next((c for c in claims if c.get("key") == key), None)
         detail.update(title=issue.title, label=out[1].strip(), findings=found, extra=pins + followup_note_lines(rec),
-                      hosts=[w.get("host") for w in workers],
+                      hosts=[w.get("host") for w in workers], source=card.source,
                       state=st or issue.state, issue_state=issue.state,
                       move=next_move(cfg, key, issue.state, card, rec, found, claim, others, corrections, dead))
     return out + [f"  {icon} {text}" for icon, text in found] + pins + followup_note_lines(rec)

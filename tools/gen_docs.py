@@ -56,7 +56,10 @@ FIELD_HELP = {
         "metrics": "Quality gates: a metric name and a threshold such as `\"<= 16.6\"`. Operators: `<=` `>=` `<` `>` `==`.",
         "reserves": "Amounts taken from shared budgets (`[budgets.<name>]`) while the card is active.",
         "series": "The name its metrics are kept under as a trend. Left out: the card's key.",
-        "repo": "The code repo (`owner/name`) the work happens in. Left out: the repo the issue is in.",
+        "repo": "The code repo (`owner/name`) the work happens in. Left out: the repo the issue is in. A child a plan "
+                "files gets its parent's.",
+        "source": "The plain issue this card was planned from, as `owner/repo#n`. `work plan --from` sets it. The "
+                  "source is told when the plan is filed and when the work is done or cancelled.",
         "base": "Start from this exact commit: a full 40-character SHA.",
         "base_from": "Start from that card's accepted commit. Implies a dependency on it.",
         "corrects": "This card corrects that accepted card: it starts from its accepted commit and takes over its holds.",

@@ -560,8 +560,14 @@ def card_reason(i, rec: dict, group: str, f: dict, workers_reason) -> str:
         return "claimed"
     if group == "ready":
         return workers_reason(i.key)
-    if group == "proposed":
-        return "waits for work approve"
+    if group in ("proposed", "planned"):
+        said = "waits for work approve" if group == "proposed" else ""
+        try:                                           # an epic planned from a plain issue names it (sources.py)
+            from .taskspec import parse_card
+            source = parse_card(i.body).source
+        except Exception:
+            source = None
+        return "; ".join(x for x in (f"planned from {source}" if source else "", said) if x)
     return ""
 
 

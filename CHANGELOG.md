@@ -21,6 +21,11 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   answers: `work answer <card> --option N` or `work answer <card> "<answer>"` puts the question and the answer into
   the card's notes and sends it back to ready. `[cards] max_questions` (default 3) limits the questions per card.
   MCP tool `foreman_ask`. See "Answer a question from an agent". (#5)
+- `work plan --from <issue> [--into <repo>]` plans from a plain issue and keeps it as the source: the issue is never
+  edited, a new epic is filed with the issue's text and its author's comments in its notes (new card field `source`),
+  a source is planned once (`--again` to repeat), and the source is told when the plan is filed and when the work is
+  done or cancelled (`[cards] source_comment`). `/work-breakdown` and `foreman_plan_context` take a plain issue the
+  same way. See "Plan from a plain issue" in "Plan and approve work". (#8)
 
 ### Changed
 - A code repo's own files for Workcard live in `.workcard/`: `recipes/*.yml`, `director.md`, and for the Unity package
@@ -30,6 +35,8 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
 - Only what a run itself puts into `.foreman/` is exempt from the scope rules. An edit to a file the repository tracks
   there, such as `.foreman/director.md`, now gets the scope warning of any other file, and makes a review that
   changed it void. (#6)
+- A child a plan files gets its parent's code repo (`repo`) when it names none. A plan for cards kept in a repo of
+  their own used to file children whose code repo was the cards repo. (#8)
 - `AGENTS.md` and the skill tell an agent it is inside a run when `WORKCARD_RUN_DIR` is set, not when a `.foreman/`
   folder exists. Run `work integrate repo` again to update a repo's `AGENTS.md`. (#6)
 

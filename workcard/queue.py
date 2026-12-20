@@ -100,6 +100,10 @@ class Queue:
     def ensure_labels(self, repo: str) -> None: ...
     def edit_body(self, repo: str, number: int, body: str) -> None: ...
     def set_flag(self, repo: str, number: int, flag: str, on: bool) -> None: """Add or remove `fm:<flag>` (FLAGS), a label next to the state's."""
+    def comments_detail(self, repo: str, number: int) -> list[dict]:
+        """An issue's comments, oldest first: [{author, association, body, at}]. `association` is GitHub's
+        author_association (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...)."""
+        return []
     def close_issue(self, repo: str, number: int) -> None: ...
     def pr_info(self, repo: str, number: int) -> dict: return {}
 
@@ -672,6 +676,17 @@ class GitHubQueue(Queue):
         finally:
             self._forget(path)
 
+    def comments_detail(self, repo, number):
+        out, page = [], 1
+        while page <= 10:                              # 1,000 comments: more than any planner should read
+            rows = json.loads(self._gh("api", f"repos/{repo}/issues/{int(number)}/comments?per_page=100&page={page}") or "[]")
+            out += [{"author": (c.get("user") or {}).get("login"), "association": c.get("author_association"),
+                     "body": c.get("body") or "", "at": c.get("created_at")} for c in rows if isinstance(c, dict)]
+            if len(rows) < 100:
+                break
+            page += 1
+        return out
+
     def close_issue(self, repo, number):
         path = f"repos/{repo}/issues/{int(number)}"
         try:
@@ -834,13 +849,21 @@ class FileQueue(Queue):
             i.labels.append(f"fm:{state}")
             self._save(i)
 
-    def comment(self, repo, number, body):
+    def comment(self, repo, number, body, author: str | None = None, association: str | None = None):
+        """`author` and `association`: a comment by a named person, as GitHub would record it (the offline queue has
+        no accounts; a comment without them is Workcard's own)."""
         with file_lock(self._dir(repo) / ".lock"):
             p = self._dir(repo) / f"{number}.comments.json"
-            write_json(p, (read_json(p, []) or []) + [body])
+            entry = {"body": body, "author": author, "association": association, "at": iso()} if author else body
+            write_json(p, (read_json(p, []) or []) + [entry])
 
     def comments(self, repo, number) -> list[str]:
-        return read_json(self._dir(repo) / f"{number}.comments.json", []) or []
+        return [c["body"] if isinstance(c, dict) else c
+                for c in read_json(self._dir(repo) / f"{number}.comments.json", []) or []]
+
+    def comments_detail(self, repo, number):
+        return [c if isinstance(c, dict) else {"author": None, "association": "OWNER", "body": c, "at": None}
+                for c in read_json(self._dir(repo) / f"{number}.comments.json", []) or []]
 
     def set_flag(self, repo, number, flag, on):
         with file_lock(self._dir(repo) / ".lock"):

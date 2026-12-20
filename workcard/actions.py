@@ -124,6 +124,12 @@ def cancel(cfg, queue, control, key: str, reason: str = "", deps: str | None = N
     if not ok:
         return False, msg
     queue.set_state(repo, int(n), "cancelled")
+    try:                                               # an epic planned from a plain issue: its author hears
+        from . import sources
+        from .taskspec import parse_card
+        sources.tell(cfg, queue, control, parse_card(queue.get(repo, int(n)).body), key, "cancelled")
+    except Exception:
+        pass
     out = f"cancelled {key}; its PR closes on the next pass, the branch is kept"
     if waiting and deps == "drop":
         by = signer(cfg)

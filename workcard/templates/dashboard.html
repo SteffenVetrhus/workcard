@@ -1162,6 +1162,7 @@ function renderTask(d) {
   patch("task-meta", [chip(d.state), riskPill(rk.tier), d.team ? `<span class="pill">${esc(d.team)}</span>` : `<span class="pill nil">no team</span>`,
     d.milestone ? `<span class="pill" title="milestone">${esc(d.milestone)}</span>` : "", d.size ? `<span class="pill">${esc(d.size)}</span>` : "", d.priority ? `<span class="pill">${esc(d.priority)}</span>` : "",
     d.generation ? `<span class="pill">generation ${d.generation}</span>` : "", d.claim ? `<span class="pill agent">${esc(d.claim.vendor)} on ${esc(d.claim.host)}</span>` : "",
+    d.source ? `<a class="pill" title="the plain issue this was planned from" href="https://github.com/${esc(String(d.source).replace("#", "/issues/"))}" target="_blank" rel="noopener noreferrer">from ${esc(d.source)}</a>` : "",
     d.is_card ? "" : `<span class="pill">plain issue</span>`].filter(Boolean).join(""));
   const L = d.links || {}, ext = (href, label) => href ? `<a class="btn sm" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : "";
   patch("task-links", [ext(L.issue, "Issue"), ext(L.pr, "Pull request"), ext(L.branch_url, "Branch"), ext(L.session, "Session")].filter(Boolean).join("") + `<button class="btn sm ghost icon" type="button" data-task-refresh aria-label="Refresh" title="Refresh"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>`);

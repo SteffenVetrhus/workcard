@@ -281,11 +281,15 @@ Create or lint cards.
 
 Split any card into a tree of proposed children.
 
-`work plan [--recursive] [--vendor <vendor>] [--from-file <from_file>] [--cwd <cwd>] <target>`
+`work plan [--from <issue>] [--into <repo>] [--again] [--no-plan] [--recursive] [--vendor <vendor>] [--from-file <from_file>] [--cwd <cwd>] [<target>]`
 
 | Argument | Default | What it does |
 |---|---|---|
-| `target` | required | The card to split. `owner/repo#n`, or `n` or `#n` when one code repo is configured. |
+| `target` |  | The card to split. `owner/repo#n`, or `n` or `#n` when one code repo is configured. |
+| `--from` |  | Plan from a plain issue (`owner/repo#n`) and keep it as it is: a new epic is filed with the issue's text in its notes, and the issue is told what became of it |
+| `--into` |  | With --from: the repo the epic and its cards are filed in (default: the issue's repo) |
+| `--again` |  | With --from: file a new epic although the issue was planned before |
+| `--no-plan` |  | With --from: file the epic and stop; plan it later |
 | `--recursive` |  | Keep splitting until every leaf is S or M |
 | `--vendor` |  | The vendor that plans. Left out: the first vendor in `prefer`, else the first in `vendors`. |
 | `--from-file` |  | Use a JSON breakdown instead of asking an agent |

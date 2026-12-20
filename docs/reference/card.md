@@ -79,7 +79,7 @@ The team can add filing rules of its own with `[cards]` in `team.toml`: see the
 | `metrics` | table |  | Quality gates: a metric name and a threshold such as `"<= 16.6"`. Operators: `<=` `>=` `<` `>` `==`. |
 | `reserves` | table |  | Amounts taken from shared budgets (`[budgets.<name>]`) while the card is active. |
 | `series` | string |  | The name its metrics are kept under as a trend. Left out: the card's key. |
-| `repo` | string |  | The code repo (`owner/name`) the work happens in. Left out: the repo the issue is in. |
+| `repo` | string |  | The code repo (`owner/name`) the work happens in. Left out: the repo the issue is in. A child a plan files gets its parent's. |
 | `base` | string |  | Start from this exact commit: a full 40-character SHA. |
 | `base_from` | card number |  | Start from that card's accepted commit. Implies a dependency on it. |
 | `corrects` | card number |  | This card corrects that accepted card: it starts from its accepted commit and takes over its holds. |
@@ -96,6 +96,7 @@ The team can add filing rules of its own with `[cards]` in `team.toml`: see the
 | `library_cache` | string or boolean |  | Unity Library reuse: a path to opt in, `false` for a cold build. Left out: `[unity] library_cache`. |
 | `preflight` | boolean |  | Run the checks on the untouched base before the agent starts. Left out: `[defaults] preflight`. |
 | `narrow_checks` | boolean |  | Run only the tests the change can reach. Left out: `[tests] narrow`. |
+| `source` | string |  | The plain issue this card was planned from, as `owner/repo#n`. `work plan --from` sets it. The source is told when the plan is filed and when the work is done or cancelled. |
 
 ## Checks
 

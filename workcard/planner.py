@@ -234,6 +234,7 @@ def _file_nodes(queue, repo: str, parent_number: int, parent_card: TaskCard, nod
         card.milestone = card.milestone or parent_card.milestone      # children inherit production fields
         card.priority = card.priority or parent_card.priority
         card.team = card.team or parent_card.team                     # a studio team's plan stays its team's
+        card.repo = card.repo or parent_card.repo                     # cards in a repo of their own: the code repo too
         card.skills = card.skills or list(parent_card.skills)
         card.depends_on = sorted(set(card.depends_on) | set(parent_card.depends_on)
                                  | {nodes[i].number for i in node.local})
@@ -256,14 +257,17 @@ def render_nodes(nodes: list[Node], indent: int = 0) -> list[str]:
     return lines
 
 
-def file_plan(queue, repo: str, number: int, children: list[dict], cfg=None, forbid: bool = True) -> list[Node]:
+def file_plan(queue, repo: str, number: int, children: list[dict], cfg=None, forbid: bool = True,
+              control=None) -> list[Node]:
     parent = queue.get(repo, number)
     if parent.state == "planned" and any(_parent_of(i) == number for i in queue.list(repo)):
         raise CardError(f"{parent.key} is already planned; edit or close its children instead")
     if parent.state in ("claimed", "verified", "accepted", "merged", "review", "done"):
         raise CardError(f"{parent.key} is {parent.state}; it cannot be split now")
     parent_card = parse_card(parent.body)
-    nodes = validate_tree(children, parent_card, cfg=cfg, repo=repo if cfg is not None else None, forbid=forbid)
+    # scope paths are checked against the code repo, which is the parent's when its cards live in another repo
+    nodes = validate_tree(children, parent_card, cfg=cfg, repo=(parent_card.repo or repo) if cfg is not None else None,
+                          forbid=forbid)
     try:
         board = queue.list(repo)
     except Exception:
@@ -275,13 +279,20 @@ def file_plan(queue, repo: str, number: int, children: list[dict], cfg=None, for
     queue.set_state(repo, number, "planned")
     queue.comment(repo, number, "Workcard plan (proposed; nothing runs until `work approve "
                   f"{repo}#{number}`):\n\n" + "\n".join(render_nodes(nodes)))
+    if parent_card.source and cfg is not None and control is not None:
+        from . import sources                          # the author of the plain issue it was planned from hears once
+        sources.tell(cfg, queue, control, parent_card, f"{repo}#{number}", "planned", "\n".join(render_nodes(nodes)))
     return nodes
 
 
 def plan_context(queue, control, repo: str, number: int, cfg=None, cwd=None) -> dict:
     """Everything an in-app agent needs to write a breakdown for one issue."""
     issue = queue.get(repo, number)
-    card = parse_card(issue.body)
+    try:
+        card = parse_card(issue.body)
+    except CardError as e:
+        raise CardError(f"{issue.key} is a plain issue, not a card ({e}). Plan from it and keep it as it is: "
+                        f"work plan --from {issue.key} (MCP: foreman_plan_context with source)") from None
     return {"key": issue.key, "title": issue.title, "state": issue.state, "card": card.model_dump(exclude_none=True),
             "notes": body_notes(issue.body), "rules": rules_with(cfg, cwd), "schema": CHILD_SCHEMA,
             "budgets": budgets_for_prompt(control), "machine_caps": known_caps(control),
@@ -352,7 +363,7 @@ def plan(cfg, queue, control, repo: str, number: int, vendor: str | None = None,
                                     card=parse_card(queue.get(repo, number).body).to_yaml(), notes=ctx["notes"])
         text = ask(prompt) if ask else _ask_agent(vendor, {"base": cfg.repo(repo).base, **cfg.adapters.get(vendor, {})},
                                                   prompt, cwd, cfg.adapters, repo, cfg.home)
-    nodes = file_plan(queue, repo, number, extract_children(text), cfg)
+    nodes = file_plan(queue, repo, number, extract_children(text), cfg, control=control)
     if recursive and _depth < MAX_DEPTH:
         for node in _walk(nodes):
             if node.needs_plan:

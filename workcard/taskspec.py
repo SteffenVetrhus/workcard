@@ -201,6 +201,7 @@ class TaskCard(BaseModel):
     library_cache: str | bool | None = None   # Unity Library reuse (unitycache.py): a path, or false for a cold build
     preflight: bool | None = None         # run the checks on the base commit before the agent starts (default: team's)
     narrow_checks: bool | None = None     # run only the tests its changes reach (team [tests]; default: [tests] narrow)
+    source: str | None = None             # the plain issue this card was planned from, owner/repo#n (sources.py)
 
     @property
     def dependencies(self) -> list[int]:
@@ -241,6 +242,16 @@ class TaskCard(BaseModel):
         if v is not None and not re.fullmatch(r"[0-9a-f]{40}", v.strip().lower()):
             raise ValueError("base must be a full 40-character commit SHA (a branch name could resolve to a stale commit)")
         return v.strip().lower() if v else v
+
+    @field_validator("source")
+    @classmethod
+    def _source(cls, v):
+        if v is None:
+            return v
+        repo, _, n = str(v).strip().rpartition("#")
+        if not repo or "/" not in repo or not n.isdigit():
+            raise ValueError("source must be an issue, as owner/repo#number")
+        return f"{repo}#{int(n)}"
 
     @field_validator("goal")
     @classmethod
@@ -490,7 +501,7 @@ def scope_conflicts(card: "TaskCard") -> list[str]:
 #   # or a table: { cmd = "pytest", unless = ["-k", "--lf"] }
 # A rule refuses a check when one of its commands (split at && || ; |) starts with the rule's words and carries none of
 # its `unless` options (default ["--filter"]). Cards the merge queue files for a red main are exempt.
-CARDS_KEYS = {"forbid_acceptance", "overlap_warn", "max_correction_depth", "max_questions"}
+CARDS_KEYS = {"forbid_acceptance", "overlap_warn", "max_correction_depth", "max_questions", "source_comment"}
 
 
 def cards_problems(raw) -> list[str]:
@@ -507,6 +518,9 @@ def cards_problems(raw) -> list[str]:
     if isinstance(depth, bool) or not isinstance(depth, int) or depth < 0:
         out.append("[cards] max_correction_depth must be a whole number of corrections, 0 or more (0: no correction is "
                    "filed automatically; every defect goes to the director's desk)")
+    if "source_comment" in raw:
+        from .sources import setting_problems
+        out += setting_problems(raw["source_comment"])
     asks = raw.get("max_questions", 3)
     if isinstance(asks, bool) or not isinstance(asks, int) or asks < 0:
         out.append("[cards] max_questions must be a whole number of questions, 0 or more (0: an agent cannot stop a "

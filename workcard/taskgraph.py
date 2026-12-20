@@ -749,6 +749,7 @@ def task_detail(cfg, key: str, issues: list, recs: dict, claims: list[dict], wor
         "is_card": card is not None, "generation": gen, "team": rec.get("team") or (card.team if card else None),
         "milestone": (card.milestone if card else None) or (i.milestone if i else None),
         "size": card.size if card else None, "priority": card.priority if card else None,
+        "source": card.source if card else None,           # the plain issue an epic was planned from (sources.py)
         "goal": _clip(card.goal, 600) if card else None,
         "risk": {"tier": risk.get("tier"), "reasons": risk.get("reasons") or [], "lines": risk.get("lines"), "files": risk.get("files")},
         "decides": move, "findings": [{"icon": icon, "text": text} for icon, text in findings],

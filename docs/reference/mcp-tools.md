@@ -80,12 +80,15 @@ File one task card as a GitHub issue, always as fm:proposed: nothing runs until 
 
 ### `foreman_plan_context`
 
-Everything needed to break down one issue: its card, notes, rules, the JSON shape for children, allowed child sizes and calibrated budgets.
+Everything needed to break down one issue: its card, notes, rules, the JSON shape for children, allowed child sizes and calibrated budgets. For a plain issue that is not a card, pass `source` (owner/repo#n) in place of `number`: the issue is left as its author wrote it, a new epic is filed from it (in `into`, default the issue's repo) with the issue's text in its notes, and the result's `key` is that epic: submit the plan for it.
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `repo` | string |  | owner/name. Optional when only one repo is configured or the current folder is a clone of it. |
-| `number` | integer | yes | issue number |
+| `number` | integer |  | issue number |
+| `source` | string |  | a plain issue, owner/repo#n |
+| `into` | string |  | owner/name of the repo the epic is filed in |
+| `again` | boolean |  | file a new epic although the source was planned before |
 
 ### `foreman_submit_plan`
 
