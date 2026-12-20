@@ -148,6 +148,9 @@ def problems(data: dict) -> list[str]:
                        f"e.g. [\"independent\"]); until then its lead accepts at most medium")
     from .taskspec import cards_problems
     out += cards_problems(data.get("cards"))
+    from . import teamchecks
+    defaults = data.get("defaults")
+    out += teamchecks.problems(defaults.get("checks") if isinstance(defaults, dict) else None)
     from .mergeq import path_check_problems
     merge = data.get("merge") or {}
     out += path_check_problems(merge.get("path_checks") if isinstance(merge, dict) else None)

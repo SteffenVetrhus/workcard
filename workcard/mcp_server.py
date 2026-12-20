@@ -380,7 +380,7 @@ def call(name: str, args: dict) -> str:
                     shown.append(f"#{issue.number} {issue.title[:70]} (fm:{issue.state}) was edited since it was approved:")
                     shown.extend(f"    {line}" for line in planner.text_change(before[1] if before else None, issue.body or ""))
                     shown.append("  it now runs:")
-                    shown.extend(f"      {line}" for line in planner.what_runs(card))
+                    shown.extend(f"      {line}" for line in planner.what_runs(card, cfg))
                 if args.get("reapprove_edited") is True:
                     return [i for i, _, _ in edited]
                 waiting.extend(i.number for i, _, _ in edited)
@@ -389,7 +389,7 @@ def call(name: str, args: dict) -> str:
             msg = f"released to fm:ready: {', '.join('#' + str(x) for x in released) or 'nothing'}"
             for issue, card in pinned:
                 msg += f"\n  #{issue.number} [{card.size}] {issue.title[:70]}"
-                msg += "".join(f"\n      {line}" for line in planner.what_runs(card))
+                msg += "".join(f"\n      {line}" for line in planner.what_runs(card, cfg))
             if shown:
                 msg += "\n" + "\n".join(shown)
             if waiting:

@@ -11,7 +11,7 @@ from pathlib import Path
 from .. import names
 from ..names import NOTE_PREFIXES
 from .. import affected, approval, artifacts, config, limits, mandate, metrics, money, questions, risk, standing, state, studio, unitycache, verify
-from .. import suspect, vendorhold
+from .. import suspect, teamchecks, vendorhold
 from .. import testscope
 from ..adapters import RunContext
 from ..control import publish_claim
@@ -547,10 +547,29 @@ class RunsMixin:
                                       unity=True if unity_heavy(self.cfg, cmd, a.target, a.unity) else None))
         return out, missing
 
-    def resolve_checks(self, card: TaskCard) -> tuple[list[Acceptance], list[str]]:
+    def team_checks(self, card: TaskCard, changed: list[str] | None = None) -> list[Acceptance]:
+        """`[defaults] checks` that apply to this card (teamchecks.py): by the files a commit changed when there is
+        one, by the card's scope before that."""
+        return teamchecks.for_scope(self.cfg, card) if changed is None else teamchecks.for_changes(self.cfg, card, changed)
+
+    def team_commands(self, card: TaskCard, changed: list[str] | None = None) -> set[str]:
+        """The commands, on this machine, of the team checks that run for this card and are not one of its own."""
+        own = {a.cmd for a in self._resolve(card.acceptance)[0]}
+        return {a.cmd for a in self._resolve(self.team_checks(card, changed))[0]} - own
+
+    def resolve_checks(self, card: TaskCard, changed: list[str] | None = None) -> tuple[list[Acceptance], list[str]]:
         """This machine's commands for the card's checks and generate steps, and the labels of any that
-        have no command on this OS (then the machine must not take the card)."""
+        have no command on this OS (then the machine must not take the card). The team's checks for the card follow
+        the card's own; one whose command the card already has runs once. `changed`: the files of the commit being
+        checked, which decide the team's checks then (team_checks)."""
         checks, missing = self._resolve(card.acceptance)
+        team, missing_team = self._resolve(self.team_checks(card, changed))
+        seen = {a.cmd for a in checks}
+        for a in team:
+            if a.cmd not in seen:
+                seen.add(a.cmd)
+                checks.append(a)
+        missing = missing + missing_team
         _, missing_gen = self._resolve(self.generate_steps(card))
         return checks, missing + missing_gen
 
@@ -588,6 +607,9 @@ class RunsMixin:
         d["scope"]["derived"] = self.derived
         d["scope"].update(testscope.scope_fields(self.cfg, card))
         d["acceptance"] = [a.model_dump(exclude_none=True) for a in self.resolve_checks(card)[0]]
+        team = sorted(self.team_commands(card))
+        if team:                                       # the agent runs them itself too; this says whose they are
+            d["team_checks"] = team
         gen = self._resolve(self.generate_steps(card))[0]
         if gen:
             d["generate"] = [a.model_dump(exclude_none=True) for a in gen]
@@ -881,6 +903,14 @@ class RunsMixin:
                              f"Foreman-Generation: {r.generation}\nForeman-Vendor: {r.vendor}")
         tested_sha = self._git(wt, "rev-parse", "HEAD").stdout.strip()
         has_commits = tested_sha != base_sha
+        team_cmds, no_command = set(), []
+        if teamchecks.entries(self.cfg) and teamchecks.applies(card):
+            # The team's checks are decided by what this commit changed, not by the scope the card was claimed with: a
+            # card scoped to `**` that changed only docs skips the browser suite, and one that left its scope does not.
+            changed_files = affected.changed_paths(self._git, wt, base_sha, tested_sha) if has_commits else []
+            check_cmds, _ = self.resolve_checks(card, changed=changed_files)
+            team_cmds = self.team_commands(card, changed_files)
+            no_command = self._resolve(self.team_checks(card, changed_files))[1]
         # Affected-test selection (affected.py): an opted-in card runs only the tests its own changes reach; the merge
         # queue still runs every check as written on the merged result.
         narrowing = affected.plan(
@@ -896,11 +926,16 @@ class RunsMixin:
                                     scope=r.procs, gate=gate, rerun_failed=self.rerun_failed)
         decided = {d["cmd"]: d for d in narrowing if d["narrowed"]}
         for a, ran, st in zip(check_cmds, run_cmds, checked):
+            if a.cmd in team_cmds:
+                st["source"] = "team"                  # `[defaults] checks`, not the card's own text
             if ran.cmd != a.cmd:                       # the stage keeps the card's command; `narrowed` says what ran
                 d = decided.get(a.cmd) or {}
                 st["narrowed"] = {"ran": ran.cmd, "selected": d.get("selected"), "changed": d.get("changed")}
                 st["cmd"] = a.cmd
         stages = generated + checked
+        for label in no_command:                       # the commit reached paths whose team check this OS cannot run
+            stages.append({**self._failed_stage(label, f"[defaults] checks: no command for {self.platform}; the commit "
+                                                        "changes files this team check is for"), "source": "team"})
         if card.integrates or r.unmerged:
             stages = stages + self._integration_checks(wt, r)
         done = read_json(run_dir / "done.json", {}) or {}

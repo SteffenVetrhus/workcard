@@ -296,6 +296,48 @@ command for its own OS. A machine with no command for one of the card's checks d
 card, and `work why <n>` shows `No command for <os> in: ...` for that machine. A Linux machine can
 therefore take every card that does not need Windows.
 
+## Require a check of every card that touches some paths
+
+A team can require checks that no card has to name. List them in `team.toml`:
+
+```toml
+# team.toml
+[defaults]
+checks = [
+  { cmd = "pnpm check" },
+  { cmd = "pnpm --filter @app/web build", when = ["apps/**", "packages/**"] },
+  { cmd = "pnpm drives", timeout_s = 3600, when = ["apps/**", "packages/**"] },
+]
+```
+
+An entry is a command, or a table with the fields of a check plus `when`. An entry without `when`
+runs for every card.
+
+- **What the card changed decides.** When the worker verifies a run's commit, a team check runs if
+  one of the files the commit changed matches `when`. A card scoped to `**` that changed only
+  `docs/` skips the browser suite, and a card that left its scope does not escape it.
+- **Before there is a commit, the scope decides.** Which machine can take the card, the pre-flight
+  and the list of checks the agent is told to run itself go by the card's `scope.paths`.
+- **They add to the card's checks and run after them.** A card cannot switch one off. A team check
+  whose command is one of the card's own runs once.
+- **You see them before you approve.** `work task lint` and `work approve` list the team checks that
+  match the card's scope, after its own:
+
+```text
+OK: agent size S
+  team check: pnpm check (every card)
+  team check: pnpm drives (when it changes apps/**, packages/**)
+```
+
+- **The merge queue runs them too**, for the files the accepted commit changes, on the merged result.
+  A command that `[merge] path_checks` also names runs once.
+- **Agent cards only.** A job card and a `baseline: true` card get none.
+- `[cards] forbid_acceptance` does not apply to them. In a run's result each stage that came from
+  the team says so (`source: team`).
+
+`work team edit` and `work doctor` refuse an entry they cannot read, so a required check never
+silently fails to run.
+
 ## Choose how the result is published
 
 `publish` on a card, or `[defaults] publish` in `team.toml`, decides what the worker does with a

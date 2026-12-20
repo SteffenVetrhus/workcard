@@ -1179,6 +1179,15 @@ def cmd_task_lint(a):
     if refused:
         raise SystemExit("\n".join(f"INVALID: {e}" for e in refused))
     print(f"OK: {card.type} size {card.size}" + ("" if card.claimable else " (must be decomposed with `work plan`)"))
+    if cfg is None:
+        try:
+            from . import config
+            cfg = config.load()
+        except Exception:
+            cfg = None                                 # no settings here: only the card itself is checked
+    from . import teamchecks
+    for line in teamchecks.lines(cfg, card) if cfg is not None else []:
+        print(f"  {line}")
     for w in lint(card) + filing_warnings(card, cfg, issue.repo if issue is not None else None) + _milestone_warnings(a, card):
         print(f"  warning: {w}")
 
@@ -1284,17 +1293,17 @@ def _guard_release_tree(cfg, queue, control, repo: str, n: int) -> None:
         raise SystemExit(refused)
 
 
-def _approved_lines(pinned: list) -> list[str]:
+def _approved_lines(pinned: list, cfg=None) -> list[str]:
     """work approve: each released card with what it lets a worker execute (planner.what_runs)."""
     from .planner import what_runs
     out = []
     for issue, card in pinned:
         out.append(f"  #{issue.number} [{card.size}] {issue.title[:70]}")
-        out += [f"      {line}" for line in what_runs(card)]
+        out += [f"      {line}" for line in what_runs(card, cfg)]
     return out
 
 
-def _edited_lines(edited: list) -> list[str]:
+def _edited_lines(edited: list, cfg=None) -> list[str]:
     """work approve: each card edited since its approval, with what changed and what it runs now."""
     from .planner import text_change, what_runs
     out = []
@@ -1304,7 +1313,7 @@ def _edited_lines(edited: list) -> list[str]:
             out.append(f"    title was: {before[0][:100]}")
         out += [f"    {line}" for line in text_change(before[1] if before else None, issue.body or "")]
         out.append("  it now runs:")
-        out += [f"      {line}" for line in what_runs(card)]
+        out += [f"      {line}" for line in what_runs(card, cfg)]
     return out
 
 
@@ -1333,7 +1342,7 @@ def cmd_approve(a):
     waiting: list = []                              # edited cards that were shown and not approved again
 
     def confirm(edited: list) -> list:
-        for line in _edited_lines(edited):
+        for line in _edited_lines(edited, cfg):
             print(line)
         issues = [i for i, _, _ in edited]
         names = ", ".join(f"#{i.number}" for i in issues)
@@ -1356,7 +1365,7 @@ def cmd_approve(a):
         print(f"would release to fm:ready: {', '.join('#' + str(x) for x in released) or 'nothing'}")
     elif released or not repinned:
         print(f"released to fm:ready: {', '.join('#' + str(x) for x in released) or 'nothing'}")
-    for line in _approved_lines(pinned):
+    for line in _approved_lines(pinned, cfg):
         print(line)
     if stale:                                       # issue 123: say why workers may have refused an approved card
         print(f"the board listing had an older text of {', '.join('#' + str(x) for x in stale)}; "

@@ -31,6 +31,10 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   and a `targets` line for the detected package manager as commented examples. `--kind unity|other` decides it on the
   command line. The built-in default and existing `team.toml` files do not change. The docs gained a web card and a
   web recipe to copy. (#7)
+- `[defaults] checks`: checks the team requires of every agent card that touches matching paths. An entry is a check
+  plus `when` globs; the worker adds it to the card's own checks when the commit being verified changes a matching
+  file, in the card's run and in the merge queue. `work task lint` and `work approve` list the ones that match a
+  card's scope. See "Require a check of every card that touches some paths" in "Write a card". (#4)
 
 ### Changed
 - A code repo's own files for Workcard live in `.workcard/`: `recipes/*.yml`, `director.md`, and for the Unity package

@@ -798,7 +798,7 @@ class MergeQueue:
                      "tail": getattr(self, "_card_why", "") or "the task's card could not be parsed"}]
         changed = self._git(clone, "diff", "--name-only", "HEAD^1", "HEAD", check=False).stdout.splitlines()
         gen_steps, _ = self.w._resolve(self.w.generate_steps(card, [*card.scope.paths, *changed]))
-        checks, missing = self.w.resolve_checks(card)
+        checks, missing = self.w.resolve_checks(card, changed=changed)     # the team's checks for these files too
         if missing:
             return [{"cmd": ", ".join(missing), "status": "failed", "tail": f"no command for {self.w.platform}"}]
         about = {"CARD": key, "NUMBER": key.rpartition("#")[2], "REPO": repo} if key else {}

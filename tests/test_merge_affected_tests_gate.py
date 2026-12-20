@@ -190,7 +190,7 @@ def test_the_check_runs_the_gate_last_and_only_when_everything_else_passed(tmp_p
     w = SimpleNamespace(cfg=Config(home=tmp_path), control=SimpleNamespace(root=tmp_path), queue=None, log=lambda m: None,
                         redact=lambda t: t, rerun_failed=0, _resolve=lambda items: ([], []), generate_steps=lambda c, p: [],
                         scrubbed_env=lambda: {}, _check_gate=lambda scope: None,
-                        resolve_checks=lambda card: ([Acceptance(cmd="node x")], []))
+                        resolve_checks=lambda card, changed=None: ([Acceptance(cmd="node x")], []))
     mq = mergeq.MergeQueue(w)
     monkeypatch.setattr(mq, "_git", lambda *a, **k: SimpleNamespace(stdout="", returncode=0))
     monkeypatch.setattr(verify, "read_baseline", lambda *a: None)
@@ -264,7 +264,7 @@ def test_what_the_allowance_covers(path, allowed):
 
 
 def effective(cfg, card=CARD_):
-    w = SimpleNamespace(cfg=cfg, derived=[], resolve_checks=lambda c: ([], []), generate_steps=lambda c, p=None: [],
+    w = SimpleNamespace(cfg=cfg, derived=[], resolve_checks=lambda c, changed=None: ([], []), team_commands=lambda c, changed=None: set(), generate_steps=lambda c, p=None: [],
                         _resolve=lambda items: ([], []))
     return worker_mod.Worker.effective_card(w, card)
 

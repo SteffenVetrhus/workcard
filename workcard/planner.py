@@ -531,16 +531,20 @@ def _command(step) -> str:
     return f"target {step.target} (the team's command for it, [defaults] targets)"
 
 
-def what_runs(card) -> list[str]:
+def what_runs(card, cfg=None) -> list[str]:
     """What approving this card lets a worker execute, one line each: its job, its generate steps and its checks, and
     the paths an agent may change. These are the parsed card, so they are what runs, whatever the issue looks like on
-    GitHub (2026-12-13: nothing showed a person what they approved; `work approve` printed issue numbers)."""
+    GitHub (2026-12-13: nothing showed a person what they approved; `work approve` printed issue numbers). With `cfg`,
+    the team's checks that match the card's scope are listed after its own (teamchecks.py)."""
     out = []
     if card.job is not None:
         args = " ".join(f"{k}={v}" for k, v in card.job.args.items())
         out.append(f"job ({card.job.runner}): {args}" if args else f"job ({card.job.runner})")
     out += [f"generate: {_command(g)}" for g in card.generate]
     out += [f"check: {_command(a)}" for a in card.acceptance]
+    if cfg is not None:
+        from . import teamchecks
+        out += teamchecks.lines(cfg, card)
     out.append(f"may change: {', '.join(card.scope.paths) or 'nothing'}")
     return out
 

@@ -403,6 +403,13 @@ the full list.
 | `affected_tests_timeout_s` | `3600` |
 | `test_scope` | not set |
 
+## Team checks
+
+The checks a team requires with [`[defaults] checks`](write-a-card.md#require-a-check-of-every-card-that-touches-some-paths)
+run in the merge queue as well: those whose `when` matches a file the accepted commit changes, after
+the card's own checks. Unlike `[merge] path_checks` they also run when the card itself is verified,
+so a failure shows before the review and not after it.
+
 ## See also
 
 - [Review and accept](review-and-accept.md)

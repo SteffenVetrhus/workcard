@@ -508,7 +508,7 @@ def test_a_path_check_runs_even_when_the_same_heavy_check_was_skipped_as_passed_
                         platform="windows", redact=lambda t: t, rerun_failed=False,
                         _resolve=lambda items: ([Acceptance(cmd=a.resolve("windows"), timeout_s=a.timeout_s) for a in items], []),
                         generate_steps=lambda card, paths: [], scrubbed_env=lambda: {}, _check_gate=lambda scope: None,
-                        resolve_checks=lambda card: ([Acceptance(cmd=heavy, unity=True)], []))
+                        resolve_checks=lambda card, changed=None: ([Acceptance(cmd=heavy, unity=True)], []))
     mq = mergeq.MergeQueue(w)
     monkeypatch.setattr(mq, "_git", lambda *a, **k: SimpleNamespace(stdout="server/content/geometry.json\n" if "diff" in a else "",
                                                                    returncode=0))
