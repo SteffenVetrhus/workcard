@@ -424,11 +424,22 @@ class ReconcileMixin:
         except Exception as e:
             self.log(self.redact(f"follow-up notes in {repo} failed: {type(e).__name__}: {e}"))
         # projection: labels follow the control state (skip what this machine is publishing right now)
-        for i in issues:
-            rec = recs.get(i.key)
-            want = rec.get("state") if rec else None
-            if want and want != i.state and want in QUEUE_STATES and i.key not in self.running:
-                self.queue.set_state(i.repo, i.number, want)
+        behind = [i for i in issues if (recs.get(i.key) or {}).get("state") not in (None, i.state)
+                  and (recs.get(i.key) or {}).get("state") in QUEUE_STATES and i.key not in self.running]
+        if behind:
+            # `recs` and `issues` were read at the start of this pass. A card another machine runs may have moved on
+            # since: its record said `claimed`, that machine has verified it and written `fm:verified`, and writing
+            # `claimed` now would put the old label back until the next pass. The state is read again, from a
+            # control repo fetched now: a state is pushed before its label is written, so this view is not behind it.
+            try:
+                self.control.refresh()
+            except Exception as e:
+                self.log(f"labels in {repo} not projected this pass: the control repo could not be read ({e})")
+                behind = []
+        for i in behind:
+            want = self.control.task(i.key).get("state")
+            if want and want in QUEUE_STATES and i.key not in self.running:
+                self.queue.set_state(i.repo, i.number, want)       # a label that is right already is left alone
 
     def _close_stale_prs(self, repo: str, recs: dict) -> None:
         """Close PRs that no longer stand for current work: the PR of a cancelled or superseded task, and a

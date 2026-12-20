@@ -49,6 +49,11 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
 - `AGENTS.md` and the skill tell an agent it is inside a run when `WORKCARD_RUN_DIR` is set, not when a `.foreman/`
   folder exists. Run `work integrate repo` again to update a repo's `AGENTS.md`. (#6)
 
+### Fixed
+- A reconcile pass no longer puts an old label back on a card another machine has just moved on. It read every record
+  when it started and wrote the labels when it ended, so a card verified by another machine in between got
+  `fm:claimed` written over `fm:verified` until the next pass. The state is now read again before a label is written.
+
 ## 0.2 (2026-12-16): the first public version
 
 Workcard is now public at `SteffenVetrhus/workcard`. It was developed in a private repository under the name
