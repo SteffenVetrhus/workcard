@@ -98,6 +98,26 @@ def card_env(env: dict, values: dict) -> dict:
     return out
 
 
+# -- a code repo's own files for Workcard, and a run's folder -------------------------------------------------------------
+# A repo keeps its recipes and the automatic director's rules in `.workcard/`. They used to live in `.foreman/`, which
+# is also the folder every run works in (RUN_FOLDER): that folder is ignored in a worker's clone, so a card could not
+# add a recipe, and an agent could not tell "inside a run" from "a repo with recipes" (issue 6). The old place is still
+# read when the new one has nothing.
+REPO_DIR, OLD_REPO_DIR = ".workcard", ".foreman"
+RUN_FOLDER = ".foreman"
+
+
+def repo_paths(rel: str) -> tuple[str, str]:
+    """(".workcard/<rel>", ".foreman/<rel>"): where one of a repo's own files is looked for, in that order."""
+    return f"{REPO_DIR}/{rel}", f"{OLD_REPO_DIR}/{rel}"
+
+
+def in_run_folder(path: str) -> bool:
+    """Whether a path relative to a worktree is the run folder or inside it."""
+    p = str(path).replace("\\", "/").removeprefix("./")
+    return p == RUN_FOLDER or p.startswith(RUN_FOLDER + "/")
+
+
 # -- the home folder -------------------------------------------------------------------------------------------------------
 HOME_DIR, OLD_HOME_DIR = ".workcard", ".foreman"
 

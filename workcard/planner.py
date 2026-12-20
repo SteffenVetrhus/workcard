@@ -155,7 +155,7 @@ RULES_FILE_MAX_CHARS = 12_000
 
 
 def extra_rules(cfg, cwd=None) -> str:
-    """Repo-specific card rules: `[planner] rules_file = ".foreman/planner-rules.md"` in team.toml names a file in
+    """Repo-specific card rules: `[planner] rules_file = ".workcard/planner-rules.md"` in team.toml names a file in
     the code repo (read from `cwd`, the checkout the planner runs in). They are appended to the built-in rules in
     every planning prompt and in `foreman_plan_context`, so the traps a studio keeps hitting are in front of
     whoever writes the next card."""

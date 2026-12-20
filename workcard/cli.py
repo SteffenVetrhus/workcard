@@ -593,7 +593,7 @@ def _with_teams(current: str, text: str) -> str:
 
 def _studio_apply(cfg, control, file: str, yes: bool) -> None:
     """Replace the [studio] and [teams.*] tables in team.toml with those in `file` (e.g. the game repo's
-    .foreman/studio.toml). The proposal may live in the code repo, but it only takes effect once someone with
+    .workcard/studio.toml). The proposal may live in the code repo, but it only takes effect once someone with
     write access to the control repo applies it: that is where the right to accept work comes from."""
     import tomllib
     from . import config, studio
@@ -2174,11 +2174,11 @@ def build_parser() -> argparse.ArgumentParser:
     rec = sub.add_parser("recipe", help="repeatable work (quest, creature, zone, nightly build) as card trees")
     rec_sub = rec.add_subparsers(dest="sub", required=True)
     s = rec_sub.add_parser("list", help="recipes available here (built-in and from the game repo)")
-    s.add_argument("--repo", help="the code repo whose `.foreman/recipes/` to include")
+    s.add_argument("--repo", help="the code repo whose `.workcard/recipes/` to include")
     s.set_defaults(fn=cmd_recipe)
     s = rec_sub.add_parser("show", help="a recipe's parameters")
     s.add_argument("name", help="the recipe name")
-    s.add_argument("--repo", help="the code repo whose `.foreman/recipes/` to include")
+    s.add_argument("--repo", help="the code repo whose `.workcard/recipes/` to include")
     s.set_defaults(fn=cmd_recipe)
     s = rec_sub.add_parser("new", help="file a recipe: work recipe new quest --name \"The Drowned Lantern\" --zone \"Ashen Marsh\" [--approve]")
     s.add_argument("name", help="the recipe name, as `work recipe list` shows it")

@@ -8,7 +8,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from .. import approval, config, followups, limits, mandate, reviewbar, state, studio
+from .. import approval, config, followups, limits, mandate, names, reviewbar, state, studio
 from ..taskspec import CardError, parse_card
 from ..util import (read_json)
 from .briefs import _record_file, lead_prompt, review_prompt
@@ -724,10 +724,11 @@ class ReviewsMixin:
 
     def _review_dirty(self, wt: Path) -> str:
         """What a review or triage changed in the worktree, outside Workcard's own `.foreman/` (its brief, ledger,
-        evidence and the verdict file a sandboxed reviewer writes itself live there, ignored or not)."""
+        evidence and the verdict file a sandboxed reviewer writes itself live there, ignored or not). A file the
+        repository tracks in that folder is not Workcard's own: a change to it counts (issue 6)."""
         out = []
         for line in self._git(wt, "status", "--porcelain", check=False).stdout.splitlines():
             path = line[3:].split(" -> ")[-1].strip().strip('"').replace("\\", "/")
-            if path != ".foreman" and not path.startswith(".foreman/"):
+            if not (names.in_run_folder(path) and line.startswith("??")):
                 out.append(line)
         return "\n".join(out).strip()

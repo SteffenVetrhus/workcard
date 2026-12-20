@@ -10,7 +10,8 @@ using UnityEngine;
 namespace Foreman.Tools.Editor
 {
     /// <summary>
-    /// Asset budgets and hygiene, configured in .foreman/validation.json at the project root:
+    /// Asset budgets and hygiene, configured in .workcard/validation.json at the project root (before the rules moved
+    /// there the file was .foreman/validation.json, which is still read when the new file is not there):
     ///
     ///   { "rules": [
     ///       { "path": "Assets/Game/Art/Textures", "max_texture_size": 2048 },
@@ -51,8 +52,10 @@ namespace Foreman.Tools.Editor
             EditorApplication.Exit(problems.Count == 0 ? 0 : 1);
         }
 
-        public static List<string> Collect(string configPath = ".foreman/validation.json")
+        public static List<string> Collect(string configPath = null)
         {
+            if (configPath == null)
+                configPath = File.Exists(".workcard/validation.json") ? ".workcard/validation.json" : ".foreman/validation.json";
             var problems = new List<string>();
             if (!File.Exists(configPath)) return problems;
             var rules = JsonUtility.FromJson<Rules>(File.ReadAllText(configPath));

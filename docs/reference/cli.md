@@ -313,7 +313,7 @@ Recipes available here (built-in and from the game repo).
 
 | Argument | Default | What it does |
 |---|---|---|
-| `--repo` |  | The code repo whose `.foreman/recipes/` to include |
+| `--repo` |  | The code repo whose `.workcard/recipes/` to include |
 
 #### `work recipe show`
 
@@ -324,7 +324,7 @@ A recipe's parameters.
 | Argument | Default | What it does |
 |---|---|---|
 | `name` | required | The recipe name |
-| `--repo` |  | The code repo whose `.foreman/recipes/` to include |
+| `--repo` |  | The code repo whose `.workcard/recipes/` to include |
 
 #### `work recipe new`
 

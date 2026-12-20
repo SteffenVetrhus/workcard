@@ -12,7 +12,7 @@ from ..taskspec import CardError, body_notes, parse_card
 from ..util import (iso, now,
                    read_json)
 from .briefs import _record_file, director_prompt
-from .common import DIRECTOR_ROLE, DIRECTOR_RULES, LEAD_DIFF_CHARS, fresh_dir
+from .common import DIRECTOR_ROLE, DIRECTOR_RULES, LEAD_DIFF_CHARS, OLD_DIRECTOR_RULES, fresh_dir
 from .session_results import _reviewer_json
 
 
@@ -448,15 +448,17 @@ class DirectingMixin:
         diff = self._git(wt, "diff", "--stat", "--patch", f"{base}..{sha}", check=False).stdout if base and sha else ""
         if len(diff) > LEAD_DIFF_CHARS:
             diff = diff[:LEAD_DIFF_CHARS] + "\n[workcard] diff truncated"
-        rules = ""
-        if base:                                       # the repo's own standing rules, as committed: never a file a run left
-            shown = self._git(wt, "show", f"{base}:{DIRECTOR_RULES}", check=False)
-            rules = shown.stdout if shown.returncode == 0 else ""
+        rules, rules_path = "", DIRECTOR_RULES
+        for path in (DIRECTOR_RULES, OLD_DIRECTOR_RULES) if base else ():   # as committed: never a file a run left
+            shown = self._git(wt, "show", f"{base}:{path}", check=False)
+            if shown.returncode == 0:
+                rules, rules_path = shown.stdout, path
+                break
         hosts = sorted({str(w.get("host")) for w in self.control.workers() if w and w.get("host")})
         prompt = director_prompt(self.cfg, team, issue, card, result, rec, diff, trigger, hosts, rules,
                                  record_file=_record_file(adapter, ddir / "director.json"),
                                  turns_left=director.turns(self.cfg) - director.turns_used(rec) - 1,
-                                 related=self._related_cards(issue, rec))
+                                 related=self._related_cards(issue, rec), rules_path=rules_path)
         dirty0 = self._review_dirty(wt)                # a lead's void triage may have left changes: only new ones count
         head0 = self._git(wt, "rev-parse", "HEAD", check=False).stdout.strip()
         self._lead_session(adapter, issue, card, team, wt, ddir, prompt, DIRECTOR_ROLE, result["run_id"], sha, vendor=name)

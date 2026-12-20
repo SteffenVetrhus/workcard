@@ -74,7 +74,10 @@ def churn_paths(changed: list[tuple[str, str]], scope: list[str], keep: list[str
     out = []
     for status, path in changed:
         p = path.replace("\\", "/")
-        if p.startswith(".foreman/") or (scope and match_any(p, scope)) or match_any(p, keep):
+        # Nothing in the run folder is ever reverted: a revert there could overwrite the run's own records. A file the
+        # repository tracks in that folder is still no free pass (issue 6): the agent is warned when it edits one
+        # outside its scope (ledger._scope_msgs), and only edits the agent made itself are what this function spares.
+        if names.in_run_folder(p) or (scope and match_any(p, scope)) or match_any(p, keep):
             continue
         if p in mine or any(m.endswith("/" + p) or p.endswith("/" + m) for m in mine):
             continue
@@ -548,8 +551,9 @@ class RunsMixin:
         """Files this run has changed so far: committed on the branch, staged, unstaged or new."""
         committed = self._git(wt, "diff", "--name-only", f"{base_sha}..HEAD", check=False).stdout.splitlines()
         pending = [l[3:].strip().strip('"') for l in
-                   self._git(wt, "status", "--porcelain", "--untracked-files=all", check=False).stdout.splitlines()]
-        return [p.replace("\\", "/") for p in [*committed, *pending] if p and not p.startswith(".foreman")]
+                   self._git(wt, "status", "--porcelain", "--untracked-files=all", check=False).stdout.splitlines()
+                   if not (l.startswith("??") and names.in_run_folder(l[3:].strip().strip('"')))]   # the run's own files
+        return [p.replace("\\", "/") for p in [*committed, *pending] if p]
 
     def effective_card(self, card: TaskCard) -> dict:
         """The card as agents and hooks see it: the team's binary-safe forbid list is added to the

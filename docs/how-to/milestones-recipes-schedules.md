@@ -142,15 +142,19 @@ percentage, a due date, a forecast, a burn-up line or a finished state. This `la
    default to `Assets/Game` (`--data_root`) and `Assets/Tests` (`--tests_root`), and their checks call
    `work unity test`. In a repo without an `Assets/` folder they are filed with the warning
    `the card creates a new top-level folder`. To change more than the two roots, copy
-   `workcard/templates/recipes/<name>.yml` from the Workcard repository to `.foreman/recipes/` in your
+   `workcard/templates/recipes/<name>.yml` from the Workcard repository to `.workcard/recipes/` in your
    repo and edit its paths and checks. A recipe in the repo replaces a built-in one of the same name.
 
    Workcard looks for recipes in three places, and a later one wins on a name clash:
 
    1. the built-in recipes;
-   2. `.foreman/recipes/` on the base branch, as the worker's clone of the repo last fetched it
+   2. `.workcard/recipes/` on the base branch, as the worker's clone of the repo last fetched it
       (`repos/<owner>__<repo>/` in the Workcard home), when the repo is known;
-   3. `.foreman/recipes/` in the git checkout you run `work` from.
+   3. `.workcard/recipes/` in the git checkout you run `work` from.
+
+   In 2 and 3, a repo that still keeps its recipes in `.foreman/recipes/` is read from there while
+   `.workcard/recipes/` holds none. Move them when you can (`git mv .foreman/recipes .workcard/recipes`):
+   `.foreman/` is also the folder every run works in, and a card cannot add a recipe to it.
 
    The worker fetches its clone when it starts a run, so a recipe merged to the base branch is found
    from then on. To use one sooner, or on a machine with no worker, run `work recipe new` from an

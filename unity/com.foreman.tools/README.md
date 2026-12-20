@@ -22,7 +22,7 @@ Run each with Unity's `-executeMethod`. All arguments are optional unless marked
 | `Foreman.Tools.Editor.Build.Player` | `-foremanTarget StandaloneWindows64` (default: the active build target) | the build, plus `build_size_mb`, `build_errors`, `build_warnings`, `build_seconds` |
 | `Foreman.Tools.Editor.Bake.Lightmaps` | `-foremanScene <scene path>` (required) | the baked scene, plus `bake_ok`, `bake_seconds` |
 | `Foreman.Tools.Editor.Capture.Screenshots` | `-foremanScene`, `-foremanCameras A,B` (default: every camera), `-foremanWidth` / `-foremanHeight` (default 1280 x 720) | `shot_*.png`, `screenshots`. Exits 1 when no camera rendered |
-| `Foreman.Tools.Editor.Validate.Run` | rules in `.foreman/validation.json`, relative to the Unity project | `validation.json`, `validation_errors` |
+| `Foreman.Tools.Editor.Validate.Run` | rules in `.workcard/validation.json`, relative to the Unity project (`.foreman/validation.json` is read when that file is not there) | `validation.json`, `validation_errors` |
 
 ## Where the output goes
 

@@ -1,6 +1,6 @@
 name: quest
 description: A quest end to end - data asset with objectives and rewards, dialogue, and a playtest in its zone.
-# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths and test names to your project.
+# Starter recipe. Copy to <game repo>/.workcard/recipes/ and adapt paths and test names to your project.
 params:
   name: {required: true, help: "Quest title, e.g. The Drowned Lantern"}
   zone: {required: true, help: "Zone the quest lives in, e.g. Ashen Marsh"}

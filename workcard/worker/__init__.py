@@ -34,6 +34,7 @@ from .common import (  # noqa: F401
     DAYS,
     DIRECTOR_ROLE,
     DIRECTOR_RULES,
+    OLD_DIRECTOR_RULES,
     EXCLUDES,
     GC_EVERY_S,
     GIT_TIMEOUT_S,

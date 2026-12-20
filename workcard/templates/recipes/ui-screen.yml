@@ -1,6 +1,6 @@
 name: ui-screen
 description: A UI Toolkit screen - presenter logic with tests, layout and styles, localised strings.
-# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths and test names to your project.
+# Starter recipe. Copy to <game repo>/.workcard/recipes/ and adapt paths and test names to your project.
 params:
   name: {required: true, help: "Screen name, e.g. Quest Journal"}
   data_root: {default: "Assets/Game"}

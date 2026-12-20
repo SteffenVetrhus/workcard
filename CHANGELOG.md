@@ -12,6 +12,17 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   `WORKCARD_BASE_SHA`, `WORKCARD_TESTED_SHA` and `WORKCARD_RUN_DIR`. The merge queue sets the card, the repo and the
   merged commit only. See "The card's context" in the environment variable reference. (#3)
 
+### Changed
+- A code repo's own files for Workcard live in `.workcard/`: `recipes/*.yml`, `director.md`, and for the Unity package
+  `validation.json`. They used to live in `.foreman/`, which is also the folder every run works in and which a
+  worker's clone ignores, so a card could not add a recipe. The old place is still read when the new one has none;
+  `work doctor` names a repo that has not moved them (`git mv .foreman/recipes .workcard/recipes`). (#6)
+- Only what a run itself puts into `.foreman/` is exempt from the scope rules. An edit to a file the repository tracks
+  there, such as `.foreman/director.md`, now gets the scope warning of any other file, and makes a review that
+  changed it void. (#6)
+- `AGENTS.md` and the skill tell an agent it is inside a run when `WORKCARD_RUN_DIR` is set, not when a `.foreman/`
+  folder exists. Run `work integrate repo` again to update a repo's `AGENTS.md`. (#6)
+
 ## 0.2 (2026-12-16): the first public version
 
 Workcard is now public at `SteffenVetrhus/workcard`. It was developed in a private repository under the name

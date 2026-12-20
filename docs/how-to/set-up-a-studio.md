@@ -16,7 +16,7 @@ Commands below use the card number alone (`work why 42`). With several code repo
 
 ## 1. Draft the teams
 
-Write the teams in a file in the code repo, for example `.foreman/studio.toml`. The file is a draft:
+Write the teams in a file in the code repo, for example `.workcard/studio.toml`. The file is a draft:
 it changes nothing until step 2 copies it into `team.toml` in the control repo. The right to accept
 work comes only from the control repo, never from a file an agent can edit.
 
@@ -64,7 +64,7 @@ high_lines = 3000
 ## 2. Adopt the draft
 
 ```bash
-work studio apply .foreman/studio.toml
+work studio apply .workcard/studio.toml
 ```
 
 Workcard lists the teams as they will be, marks each `[new]`, `[changed]`, `[same]` or `[removed]`,
@@ -469,7 +469,7 @@ void. Its brief holds:
   director turns, and the diff;
 - cards filed after this one that are tied to it (see `approve` below);
 - every team's `paths`, the `high_risk` lists and the names of the machines that run workers;
-- `.foreman/director.md` from the code repo, when it exists.
+- `.workcard/director.md` from the code repo, when it exists.
 
 ### The seven decisions
 
@@ -525,9 +525,10 @@ over.
 
 ### Standing rules for the automatic director
 
-- **`.foreman/director.md`** in the code repo holds your rules for the automatic director in plain
+- **`.workcard/director.md`** in the code repo holds your rules for the automatic director in plain
   text. Workcard reads it from the run's base commit, so never from a file a run left behind, and
-  puts up to 24,000 characters of it into the brief.
+  puts up to 24,000 characters of it into the brief. A repo that still has the file at
+  `.foreman/director.md` is read from there.
 - **`[studio] owner_only`** is a list of short phrases that says what `owner` is for:
 
   ```toml
@@ -537,7 +538,7 @@ over.
 
   The brief tells the agent to use `owner` only for this list and to decide everything else itself.
   Without the key the list is: a person-only (`high_risk`) path; accepting, merging or cancelling
-  work; anything `.foreman/director.md` reserves for the director.
+  work; anything `.workcard/director.md` reserves for the director.
 
 ## Studio settings on this page
 

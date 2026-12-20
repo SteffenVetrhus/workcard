@@ -307,7 +307,7 @@ repository in a file in the code repo and name it in `team.toml`:
 
 ```toml
 [planner]
-rules_file = ".foreman/planner-rules.md"
+rules_file = ".workcard/planner-rules.md"
 ```
 
 The file is appended to the built-in rules in `work plan` and `/work-breakdown`. It is read from the

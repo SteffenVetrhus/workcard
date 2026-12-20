@@ -237,9 +237,10 @@ def _failing_lines(result: dict) -> list[str]:
 
 def director_prompt(cfg, team, issue, card, result: dict, rec: dict, diff: str, trigger: dict, hosts: list[str],
                     rules: str = "", record_file: Path | None = None, turns_left: int = 0,
-                    related: list[str] | None = None) -> str:
+                    related: list[str] | None = None, rules_path: str = DIRECTOR_RULES) -> str:
     """The brief for one turn of the automatic director on a card that landed on the director's desk. `related`:
-    one line per card filed after this one that is tied to it (what `approve` and `supersede` may name)."""
+    one line per card filed after this one that is tied to it (what `approve` and `supersede` may name). `rules_path`:
+    the file `rules` was read from."""
     st = studio.studio(cfg)
     ts = studio.teams(cfg)
     kind = trigger.get("kind")
@@ -290,7 +291,7 @@ def director_prompt(cfg, team, issue, card, result: dict, rec: dict, diff: str, 
                            for t in ts.values()) or "- (no teams)"
     risky = list(st.get("high_risk") or []) + [p for t in ts.values() for p in t.high_risk]
     cut = "\n[workcard] rules truncated" if len(rules) > SKILL_MAX_CHARS else ""
-    own = (f"\n## The repository's standing rules for the automatic director ({DIRECTOR_RULES})\n"
+    own = (f"\n## The repository's standing rules for the automatic director ({rules_path})\n"
            f"{rules[:SKILL_MAX_CHARS]}{cut}\n") if rules.strip() else ""
     return f"""You are the automatic director{(' of ' + st['name']) if st.get('name') else ''}. A card landed on the director's
 desk: something its team lead may not decide. The person who directs this studio is not at the desk, so you answer

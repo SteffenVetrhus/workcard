@@ -285,8 +285,8 @@ replaces an earlier one with the same name.
 | Order | Place | Shown as | Searched by |
 |---|---|---|---|
 | 1 | The built-in recipes in the Workcard package | `[built-in]` | Everything |
-| 2 | `.foreman/recipes/` on the base branch of the code repo, read from the worker's clone, `repos/<owner>__<repo>/` in the Workcard home | `[<owner/repo> clone]` | `work recipe new`; `work recipe list` and `work recipe show` with `--repo`; schedules; the MCP recipe tools |
-| 3 | `.foreman/recipes/` at the root of the git checkout you run `work` in | `[<folder> checkout]` | `work recipe` commands and the MCP recipe tools |
+| 2 | `.workcard/recipes/` on the base branch of the code repo, read from the worker's clone, `repos/<owner>__<repo>/` in the Workcard home | `[<owner/repo> clone]` | `work recipe new`; `work recipe list` and `work recipe show` with `--repo`; schedules; the MCP recipe tools |
+| 3 | `.workcard/recipes/` at the root of the git checkout you run `work` in | `[<folder> checkout]` | `work recipe` commands and the MCP recipe tools |
 
 The worker fetches the clone in place 2 when it starts a run and never checks it out again, so
 Workcard reads the recipes from the fetched base branch (`origin/<base>`), not from the clone's

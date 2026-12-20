@@ -160,6 +160,18 @@ Each run has a run folder, `.foreman/`, at the root of its worktree. Git ignores
 part of the change. The `work` commands an agent runs find it through the `WORKCARD_RUN_DIR` variable,
 or by looking for `.foreman/card.json` above the current folder.
 
+**How to tell that a session is a card run.** `WORKCARD_RUN_DIR` is set in the environment of every agent
+session Workcard starts, and `WORKCARD_CARD` names the card in a build session (see
+[The card's context](environment-variables.md#the-cards-context)). A cloud session has no such variables:
+there the brief, `.foreman-task.md`, is at the root of the repository. These are stable, so a repo's own
+instructions (`CLAUDE.md`, `AGENTS.md`) can rely on them. Do not go by the presence of a `.foreman/` or
+`.workcard/` folder: a repo keeps its recipes in one of them.
+
+Only what a run itself puts into `.foreman/` is exempt from the scope rules. A file the repository tracks
+there, such as `.foreman/director.md` in a repo that has not moved it (see [In a code repo](#in-a-code-repo)),
+is a file like any other: an edit outside the card's scope gets the scope warning. A new file in
+`.foreman/` is never committed.
+
 | Path | Holds | Written by |
 |---|---|---|
 | `.foreman/card.json` | The card as this run received it, with its key, run id, vendor, host, branch, generation and base commit. | The worker, at the start. |
@@ -203,14 +215,20 @@ A session folder (`review-<role>`, `lead-review`, `lead-triage`, `director`) hol
 Workcard reads these files from the code repo. It writes only `AGENTS.md` and `CLAUDE.md`, and only
 when you run `work integrate repo`.
 
+The repo's own files for Workcard live in `.workcard/`. They used to live in `.foreman/`, which is also
+the folder every run works in, and git ignores that folder in a worker's clone: a card could not add a
+recipe there. Recipes, `director.md` and `validation.json` are still read from `.foreman/` when
+`.workcard/` has none, and `work doctor` names a repo that has not moved them. To move them:
+`git mv .foreman/recipes .workcard/recipes`, and the same for the other files.
+
 | Path | Holds | Read by |
 |---|---|---|
-| `.foreman/recipes/*.yml` | The repo's own [recipes](recipes-and-runners.md). | `work recipe`, schedules. |
-| `.foreman/planner-rules.md` | Card-writing rules for this repo. Any path works: name it in `[planner] rules_file` in `team.toml`. Cut at 12,000 characters. | Every planning prompt, and the MCP tool `foreman_plan_context`. |
+| `.workcard/recipes/*.yml` | The repo's own [recipes](recipes-and-runners.md). Read from `.foreman/recipes/` while `.workcard/recipes/` holds none. | `work recipe`, schedules. |
+| `.workcard/planner-rules.md` | Card-writing rules for this repo. Any path works: name it in `[planner] rules_file` in `team.toml`. Cut at 12,000 characters. | Every planning prompt, and the MCP tool `foreman_plan_context`. |
 | A review bar file | What a review must hold work to. No fixed path: name it in `[reviews] bar_file`. Cut at 12,000 characters. | Every review Workcard starts. |
-| `.foreman/director.md` | Standing rules for the automatic director. Read as committed at the run's base commit. Cut at 24,000 characters. | The automatic director. |
-| `.foreman/studio.toml` | A proposal for the `[studio]` and `[teams.*]` tables. Any path works. It takes effect only when someone runs `work studio apply <file>`. | `work studio apply`. |
-| `.foreman/validation.json` | Asset budget and hygiene rules for the Unity package's `Foreman.Tools.Editor.Validate.Run`. | The Unity package. |
+| `.workcard/director.md` | Standing rules for the automatic director. Read as committed at the run's base commit; `.foreman/director.md` is read when this file is not there. Cut at 24,000 characters. | The automatic director. |
+| `.workcard/studio.toml` | A proposal for the `[studio]` and `[teams.*]` tables. Any path works. It takes effect only when someone runs `work studio apply <file>`. | `work studio apply`. |
+| `.workcard/validation.json` | Asset budget and hygiene rules for the Unity package's `Foreman.Tools.Editor.Validate.Run`, relative to the Unity project. `.foreman/validation.json` is read when this file is not there. | The Unity package. |
 | `.claude/skills/<name>/SKILL.md` | A procedure. Inlined into the brief of every card that names it in `skills`, or whose team does. Cut at 24,000 characters. | The worker. |
 | `.claude/skills/<role>-review/SKILL.md` | The procedure for reviews of that role. | The worker. |
 | `.claude/rules/*.md` | Repository rules with a `paths:` list in their front matter. A rule whose paths touch the card's scope is inlined into the brief. Each is cut at 6,000 characters. | The worker. |

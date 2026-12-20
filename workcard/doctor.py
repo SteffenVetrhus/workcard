@@ -162,6 +162,33 @@ def codex_sandbox_checks(cfg, appdata: str | None = None, fm_paths: list | None 
     return out
 
 
+def repo_file_checks(cfg) -> list[Check]:
+    """A code repo that still keeps its recipes or director rules in `.foreman/` (issue 6). They are read from there,
+    but that folder is also every run's folder, which a worker's clone ignores: a card cannot add a file to it. Read
+    from the base branch of this machine's clone of the repo; a repo this machine has not cloned is not judged."""
+    from . import names
+    out = []
+    for r in cfg.repos:
+        clone = cfg.home / "repos" / r.name.replace("/", "__")
+        if not (clone / ".git").exists():
+            continue
+        old = [p for p in (names.repo_paths("recipes")[1] + "/", names.repo_paths("director.md")[1])]
+        try:
+            listed = run(["git", "-c", "core.quotepath=false", "ls-tree", "--name-only", f"origin/{r.base}", *old],
+                         cwd=clone, check=False, timeout=60)
+        except Exception:
+            continue
+        found = sorted({"/".join(l.strip().split("/")[:2]) for l in listed.stdout.splitlines() if l.strip()}) \
+            if listed.returncode == 0 else []
+        if found:
+            out.append(Check(f"repo {r.name} files", WARN,
+                             f"{', '.join(found)} on {r.base}: `{names.OLD_REPO_DIR}/` is also every run's folder, so a card "
+                             f"cannot add a file there",
+                             f"in {r.name}: git mv {names.OLD_REPO_DIR}/recipes {names.REPO_DIR}/recipes  (and director.md); "
+                             f"both places are read"))
+    return out
+
+
 def suspect_checks(cfg, root=None) -> list[Check]:
     """Hosts whose checks fail where other hosts pass the same code (suspect.py, #68): a mark is a warning (that host is
     offered no card needing the capability); strikes below the threshold are shown, changing nothing."""
@@ -336,6 +363,8 @@ def checks(cfg, network: bool = True) -> list[Check]:
             add(f"repo {r.name}", OK if "fm:ready" in names else WARN,
                 "labels present" if "fm:ready" in names else (p.stderr.strip() or "fm:* labels missing"),
                 f"work labels {r.name}")
+
+    out.extend(repo_file_checks(cfg))
 
     secret_sources = {s for a in cfg.adapters.values() for s in a.get("env_from", {}).values()}
     for vendor in cfg.vendors:

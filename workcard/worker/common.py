@@ -23,7 +23,8 @@ from ..util import (ProcessScope, now,
 EXCLUDES = (".foreman/", ".claude/settings.local.json")
 SKILL_MAX_CHARS = 24000
 DIRECTOR_ROLE = "director"                  # the role name of an automatic director's session (its ledger, its run folder)
-DIRECTOR_RULES = ".foreman/director.md"     # the repository's standing rules for the automatic director
+DIRECTOR_RULES = ".workcard/director.md"    # the repository's standing rules for the automatic director
+OLD_DIRECTOR_RULES = ".foreman/director.md" # where they were before (issue 6): read when the new file is not there
 LEAD_DIFF_CHARS = 150_000
 REVIEW_BY = re.compile(r"\[([^\]\s]+)\] ")   # "[claude] it changed the worktree": the vendor of a review attempt that ended
 SESSION_EXIT = "EXIT"                       # a review/triage/director session's exit code, next to its agent.log

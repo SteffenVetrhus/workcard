@@ -17,5 +17,9 @@ You are working on one quantified task. The task card below is your contract.
    stands and runs the checks again itself; files you leave edited are what gets tested.
 
 ## Outside a Workcard run
-When you are not inside a Workcard worktree (no `.foreman/` directory), do not start large work
-directly. Propose it as task cards instead: `work task new <repo> --title ... --goal ... --accept ...`.
+You are inside a Workcard run when the environment variable `WORKCARD_RUN_DIR` is set (`WORKCARD_CARD`
+names the card), or, in a cloud session, when `.foreman-task.md` is at the root of the repository. A
+`.workcard/` or `.foreman/` folder alone does not mean that: a repository keeps its recipes there.
+
+When you are not inside a run, do not start large work directly. Propose it as task cards instead:
+`work task new <repo> --title ... --goal ... --accept ...`.

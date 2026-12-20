@@ -1,6 +1,6 @@
 name: zone
 description: A new zone - validators first, a person's blockout, spawn tables, quests to plan, lighting bake and a performance playtest.
-# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths, budgets and test names to your project.
+# Starter recipe. Copy to <game repo>/.workcard/recipes/ and adapt paths, budgets and test names to your project.
 params:
   name: {required: true, help: "Zone name, e.g. Ashen Marsh"}
   levels: {default: "1-10", help: "Level range"}

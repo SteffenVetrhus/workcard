@@ -3,9 +3,13 @@ card trees. Expanding one costs no tokens and produces the same well-formed plan
 
 Search order (later wins on a name clash):
   1. built-in starters      workcard/templates/recipes/*.yml
-  2. the game repo clone    <FOREMAN_HOME>/repos/<owner__repo>/.foreman/recipes/*.yml, as they are on its fetched
+  2. the game repo clone    <FOREMAN_HOME>/repos/<owner__repo>/.workcard/recipes/*.yml, as they are on its fetched
                             base branch (base_recipes), not in its working tree
-  3. the current checkout   <git root of cwd>/.foreman/recipes/*.yml
+  3. the current checkout   <git root of cwd>/.workcard/recipes/*.yml
+
+In 2 and 3 a repo's recipes are read from `.foreman/recipes/`, where they lived before, when `.workcard/recipes/` holds
+none (names.repo_paths). `.foreman/` is also a run's folder, which a worker's clone ignores: a card can change a recipe
+only in the new place.
 
 A recipe has `params`, then either `card` (one task) or `parent` + `children` (a tree; children may
 nest like an `work plan` breakdown). Strings use {placeholders}; every param `p` also gets `p_slug`,
@@ -19,6 +23,7 @@ from pathlib import Path
 
 import yaml
 
+from . import names
 from .taskspec import CardError, TaskCard, render_body
 from .util import run, today
 
@@ -87,26 +92,35 @@ def base_recipes(cfg, repo: str, clone: Path) -> list[tuple[str, str]] | None:
         ref = f"origin/{cfg.repo(repo).base}"
     except Exception:
         ref = "origin/main"
-    listed = run(["git", "-c", "core.quotepath=false", "ls-tree", "--name-only", ref, ".foreman/recipes/"], cwd=clone,
-                 check=False, timeout=60)
-    if listed.returncode != 0:
-        return None
-    out = []
-    for path in sorted(l.strip() for l in listed.stdout.splitlines() if fnmatch.fnmatch(l.strip(), "*.y*ml")):
-        shown = run(["git", "show", f"{ref}:{path}"], cwd=clone, check=False, timeout=60)
-        if shown.returncode == 0:
-            out.append((path, shown.stdout))
-    return out
+    for folder in names.repo_paths("recipes"):          # the new place, else the old one
+        listed = run(["git", "-c", "core.quotepath=false", "ls-tree", "--name-only", ref, folder + "/"], cwd=clone,
+                     check=False, timeout=60)
+        if listed.returncode != 0:
+            return None
+        out = []
+        for path in sorted(l.strip() for l in listed.stdout.splitlines() if fnmatch.fnmatch(l.strip(), "*.y*ml")):
+            shown = run(["git", "show", f"{ref}:{path}"], cwd=clone, check=False, timeout=60)
+            if shown.returncode == 0:
+                out.append((path, shown.stdout))
+        if out:
+            return out
+    return []
+
+
+def recipe_dir(root: Path) -> Path:
+    """The folder of a checkout's own recipes: `.workcard/recipes`, or `.foreman/recipes` while only that one has any."""
+    new, old = (Path(root) / p for p in names.repo_paths("recipes"))
+    return old if not any(new.glob("*.y*ml")) and any(old.glob("*.y*ml")) else new
 
 
 def find(cfg, repo: str | None = None, cwd=None) -> dict[str, Recipe]:
     dirs = [(BUILTIN_DIR, "built-in", None)]
     if repo:
         clone = cfg.home / "repos" / repo.replace("/", "__")
-        dirs.append((clone / ".foreman" / "recipes", f"{repo} clone", base_recipes(cfg, repo, clone)))
+        dirs.append((recipe_dir(clone), f"{repo} clone", base_recipes(cfg, repo, clone)))
     root = _git_root(cwd or Path.cwd())
     if root:
-        dirs.append((root / ".foreman" / "recipes", f"{root.name} checkout", None))
+        dirs.append((recipe_dir(root), f"{root.name} checkout", None))
     found: dict[str, Recipe] = {}
     for d, source, on_base in dirs:
         if on_base is None:                         # a folder; the worker's clone is read from its fetched base instead

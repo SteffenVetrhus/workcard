@@ -72,7 +72,9 @@ job: { runner: unity, args: { mode: tests, platform: PlayMode } }   # jobs only
 
 ## Inside a Workcard run
 
-When a `.foreman/` folder exists in the working tree, you are executing one card:
+When the environment variable `WORKCARD_RUN_DIR` is set (`WORKCARD_CARD` names the card), or a cloud session
+finds `.foreman-task.md` at the root of the repository, you are executing one card. A `.workcard/` or `.foreman/`
+folder alone does not mean that: a repository keeps its recipes there. Inside a run:
 - stay in scope and on budget (`foreman_budget` or `work budget`; check every ~15 actions)
 - record extra findings with `foreman_note` instead of acting on them
 - run the acceptance commands, then `foreman_done(summary)`. If unfinished, `foreman_checkpoint` first

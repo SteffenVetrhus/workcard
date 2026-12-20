@@ -9,7 +9,8 @@ import json
 import os
 from pathlib import Path
 
-from .util import file_lock, iso, match_any, now, parse_iso, read_json, write_json
+from . import names
+from .util import file_lock, iso, match_any, now, parse_iso, read_json, run, write_json
 
 THRESHOLDS = (0.5, 0.8, 1.0)
 METRICS = ("minutes", "tool_calls", "tokens", "files")
@@ -135,9 +136,29 @@ class Ledger:
                 f"Repeating it will not change the result. Read its output and change approach, or record what "
                 f"blocks you with `work checkpoint` and finish with `work done`."]
 
+    def _tracked(self, rel: str) -> bool:
+        """Whether the repository tracks `rel` (a path in the worktree this run folder is in). Never raises."""
+        try:
+            return run(["git", "ls-files", "--error-unmatch", "--", rel], cwd=self.dir.parent, check=False,
+                       timeout=30).returncode == 0
+        except Exception:
+            return False
+
     def _scope_msgs(self, st: dict, rel: str) -> list[str]:
         scope = self.card.get("scope", {})
-        if rel.startswith(".foreman/") or rel in st["scope_warned"] or match_any(rel, scope.get("derived", [])):
+        if rel in st["scope_warned"]:
+            return []
+        if names.in_run_folder(rel) and not self._tracked(rel):
+            # The run's own files (its brief, notes, artifacts) are no part of the change. A file the repository keeps
+            # in that folder is (issue 6): `.foreman/director.md` of a repo that has not moved it gets the same
+            # warning as any other file. One thing a card cannot do there is add a file, and the agent is told why.
+            if not rel.startswith(tuple(p + "/" for p in names.repo_paths("recipes")[1:])) and \
+                    rel not in names.repo_paths("director.md")[1:]:
+                return []
+            st["scope_warned"].append(rel)
+            return [f"[workcard] {rel} will not be part of your change: `{names.RUN_FOLDER}/` is the run's own folder and git "
+                    f"ignores new files in it. A repository's recipes and director rules belong in `{names.REPO_DIR}/`."]
+        if match_any(rel, scope.get("derived", [])):
             return []                                # generated outputs: the `generate` step owns them
         reason = None
         if match_any(rel, scope.get("forbid", [])) and not match_any(rel, scope.get("allow", [])):

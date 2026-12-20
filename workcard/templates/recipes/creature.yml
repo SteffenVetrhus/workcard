@@ -1,6 +1,6 @@
 name: creature
 description: A creature - art by a person, then stats, AI behaviour and a spawn-table entry by agents.
-# Starter recipe. Copy to <game repo>/.foreman/recipes/ and adapt paths and test names to your project.
+# Starter recipe. Copy to <game repo>/.workcard/recipes/ and adapt paths and test names to your project.
 params:
   name: {required: true, help: "Creature name, e.g. Bog Lurker"}
   zone: {required: true, help: "Zone where it spawns"}
