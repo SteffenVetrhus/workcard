@@ -375,12 +375,19 @@ def sha256(path: Path) -> str:
 
 
 def evidence(tested_sha: str, base_sha: str, stages: list[dict], env: dict, artifacts: list[Path],
-             valid: bool, invalid_reason: str = "") -> dict:
-    return {"tested_sha": tested_sha, "base_sha": base_sha, "at": iso(), "valid": valid,
-            "invalid_reason": invalid_reason or None,
-            "stages": [{k: v for k, v in s.items() if k != "tail"} for s in stages],
-            "environment": env,
-            "artifacts": [{"name": Path(a).name, "sha256": sha256(Path(a))} for a in artifacts if Path(a).is_file()]}
+             valid: bool, invalid_reason: str = "", names: list[str] | None = None,
+             skipped: list[dict] | None = None) -> dict:
+    """The record of what was checked. `names`: the artifacts' names when they are not the files' own (a file a check
+    left in a subfolder of the run's artifacts folder). `skipped`: files that were not published, and why."""
+    named = zip(artifacts, names if names is not None else [Path(a).name for a in artifacts])
+    out = {"tested_sha": tested_sha, "base_sha": base_sha, "at": iso(), "valid": valid,
+           "invalid_reason": invalid_reason or None,
+           "stages": [{k: v for k, v in s.items() if k != "tail"} for s in stages],
+           "environment": env,
+           "artifacts": [{"name": n, "sha256": sha256(Path(a))} for a, n in named if Path(a).is_file()]}
+    if skipped:
+        out["artifacts_skipped"] = list(skipped)
+    return out
 
 
 def baseline_records(repo: str, stages: list[dict], tested_sha: str, env: dict) -> dict:

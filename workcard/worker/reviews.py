@@ -598,8 +598,12 @@ class ReviewsMixin:
                     if not made:                       # a new folder: never copied through a link an agent left there
                         fresh_dir(dest)
                         made = True
-                    shutil.copy2(src, dest / src.name)
-                    lines.append(f"- `.foreman/evidence/{src.name}`" + (" (image: open it and look)" if
+                    name, n = src.name, 1
+                    while (dest / name).exists():                      # `step1/shot.png` and `step2/shot.png`
+                        n += 1
+                        name = f"{src.stem}-{n}{src.suffix}"
+                    shutil.copy2(src, dest / name)
+                    lines.append(f"- `.foreman/evidence/{name}`" + (" (image: open it and look)" if
                                  src.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif") else ""))
                     continue
                 except (OSError, RuntimeError):

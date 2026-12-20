@@ -7,14 +7,14 @@ import shutil
 import time
 from pathlib import Path
 
-from .. import approval, config, flow, followups, forecast, mandate, metrics, state, studio
+from .. import approval, artifacts, config, flow, followups, forecast, mandate, metrics, state, studio
 from .. import worktrees
 from ..control import PR_CLOSING_STATES, publish_claim_held
 from ..queue import STATES as QUEUE_STATES
 from ..queue import Issue, split_key
 from ..taskspec import CardError, TaskCard, parse_card
 from ..util import (iso, now)
-from .common import GC_EVERY_S, LATE_RESOLVE, MERGE_CHECK_S, RECONCILE_EVERY_S, Running, new_run_id, schedule_due
+from .common import ARTIFACT_EXPIRY_S, GC_EVERY_S, LATE_RESOLVE, MERGE_CHECK_S, RECONCILE_EVERY_S, Running, new_run_id, schedule_due
 
 
 class ReconcileMixin:
@@ -622,6 +622,24 @@ class ReconcileMixin:
     def _keep_failed(self) -> str:
         return worktrees.keep_policy(self.cfg)
 
+    def _expire_artifacts(self) -> None:
+        """`[artifacts] keep_days`: drop the stored files of finished cards (artifacts.expire). Every few hours is
+        enough, and a `gh-release` store is asked over the network. Never raises."""
+        if artifacts.keep_days(self.cfg) is None:
+            return
+        last = getattr(self, "_last_artifact_expiry", None)
+        if last is not None and time.monotonic() - last < ARTIFACT_EXPIRY_S:
+            return
+        self._last_artifact_expiry = time.monotonic()
+        try:
+            gone = artifacts.expire(self.cfg, lambda key: self.control.task(key).get("state"))
+        except Exception as e:
+            self.log(f"artifact retention failed: {type(e).__name__}: {e}")
+            return
+        if gone:
+            self.log(f"artifact retention: removed the files of {len(gone)} finished run(s) "
+                     f"(older than [artifacts] keep_days = {artifacts.keep_days(self.cfg):g})")
+
     def _collect_worktrees(self, force: bool = False) -> list[Path]:
         """Free the disk. A finished task's worktrees (merged, done, cancelled, superseded) go at once (or after
         `[defaults] gc_days`). Of an open task, the running generation and the verified one (review evidence) stay;
@@ -636,6 +654,7 @@ class ReconcileMixin:
         if not force and time.monotonic() - self._last_gc < GC_EVERY_S:
             return []
         self._last_gc = time.monotonic()
+        self._expire_artifacts()
         with self.mu:
             running = {k: r.generation for k, r in self.running.items()}
         doomed = worktrees.plan(self.cfg, self.control, running, pressure=force, keep_failed=self._keep_failed())

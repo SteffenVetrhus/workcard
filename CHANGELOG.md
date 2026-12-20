@@ -11,6 +11,11 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   `WORKCARD_CARD`, `WORKCARD_NUMBER`, `WORKCARD_REPO`, `WORKCARD_BRANCH`, `WORKCARD_GENERATION`, `WORKCARD_RUN_ID`,
   `WORKCARD_BASE_SHA`, `WORKCARD_TESTED_SHA` and `WORKCARD_RUN_DIR`. The merge queue sets the card, the repo and the
   merged commit only. See "The card's context" in the environment variable reference. (#3)
+- What an agent card's checks leave in the run's artifacts folder (`$WORKCARD_RUN_DIR/artifacts/`) is published with
+  the result, as a job's files already were: linked in the issue comment, the pull request and the evidence record.
+  The worker empties the folder before it verifies, so every file is of the tested commit. `[artifacts] max_mb` and
+  `max_run_mb` limit what a run publishes, and `[artifacts] keep_days` removes the stored files of finished cards
+  (also `work gc`). See "Publish what a check produces" in "Write a card". (#2)
 
 ### Changed
 - A code repo's own files for Workcard live in `.workcard/`: `recipes/*.yml`, `director.md`, and for the Unity package

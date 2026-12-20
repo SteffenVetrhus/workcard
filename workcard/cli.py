@@ -81,6 +81,18 @@ def cmd_mark_done(a):
     raise SystemExit(0 if ok else 1)
 
 
+def _gc_artifacts(cfg, control, dry_run: bool) -> None:
+    """The `[artifacts] keep_days` part of `work gc`: the stored files of finished cards that are past it."""
+    from . import artifacts
+    if artifacts.keep_days(cfg) is None:
+        return
+    gone = artifacts.expire(cfg, lambda key: control.task(key).get("state"), dry_run=dry_run)
+    for name in gone:
+        print(f"{'would remove' if dry_run else 'removed'}  artifacts  {name}")
+    if gone:
+        print(f"{len(gone)} stored run(s) of finished cards past [artifacts] keep_days = {artifacts.keep_days(cfg):g}.\n")
+
+
 def cmd_gc(a):
     """work gc: free the disk now. The worker does this itself (every 2 minutes, and at once under the free-disk floor);
     this is the same pass on demand, without a grace period (`gc_days`), and with a preview (--dry-run)."""
@@ -88,6 +100,7 @@ def cmd_gc(a):
     cfg, _, control = _ctx()
     control.read_refresh()
     doomed = worktrees.plan(cfg, control, {}, pressure=True, keep_failed=worktrees.keep_policy(cfg))
+    _gc_artifacts(cfg, control, a.dry_run)
     if not doomed:
         print("Nothing to collect: no worktree belongs to a finished card, is left over from a dead run, or is an old failed one.")
         return

@@ -32,6 +32,7 @@ SESSION_EXIT = "EXIT"                       # a review/triage/director session's
 RECONCILE_EVERY_S = 300
 MERGE_CHECK_S = 120
 GC_EVERY_S = 120
+ARTIFACT_EXPIRY_S = 6 * 3600   # `[artifacts] keep_days` is applied this often
 CAPS_EVERY_S = 300
 GIT_TIMEOUT_S = 900
 HEARTBEAT_RETRY_S = 15

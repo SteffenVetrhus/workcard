@@ -54,6 +54,8 @@ args = ["--sandbox", "workspace-write"]
 
 [artifacts]
 store = "none"                # none | lan (path = "//nas/workcard") | gh-release (repo = "org/workcard-control")
+# max_mb = 200                # a file a card's checks produced that is larger is not published
+# keep_days = 30              # stored files of finished cards are removed this long after the run
 {repos}"""
 
 WORKER_TEMPLATE = """\

@@ -36,6 +36,7 @@ from .common import (  # noqa: F401
     DIRECTOR_RULES,
     OLD_DIRECTOR_RULES,
     EXCLUDES,
+    ARTIFACT_EXPIRY_S,
     GC_EVERY_S,
     GIT_TIMEOUT_S,
     HEARTBEAT_RETRY_S,

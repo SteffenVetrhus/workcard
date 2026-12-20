@@ -316,6 +316,38 @@ derived = ["server/content/*.json", "**/link.xml"]
 claimed, so two cards that regenerate the same file can run together. Edits there are not reported
 as out of scope, and the block on binary files does not apply to them.
 
+## Publish what a check produces
+
+A check can produce evidence a reviewer needs to see: a recording of the app being clicked through, a
+screenshot per step, a report. Have the check write those files into the run's artifacts folder,
+`artifacts/` under the folder `WORKCARD_RUN_DIR` names. Workcard publishes what is there after the
+checks have run, and links it in the issue comment, the pull request and the run's evidence record.
+
+```yaml
+acceptance:
+  - pnpm check
+  - cmd: pnpm walkthrough:card      # writes into $WORKCARD_RUN_DIR/artifacts/
+    timeout_s: 1800
+```
+
+- **The folder is emptied before the checks run.** What the agent's own session or the pre-flight
+  left there is gone, so every file is of the commit being checked. `WORKCARD_TESTED_SHA` names that
+  commit (see [The card's context](../reference/environment-variables.md#the-cards-context)).
+- **Nothing in it is committed** or counted against the card's scope or its file budget. A file a
+  check leaves anywhere else in the worktree makes the evidence invalid and blocks the card.
+- **Files are published whether the checks pass or fail.** A check that must produce a file should
+  exit with an error when it did not.
+- **A file in a subfolder keeps its path**, so `step1/shot.png` and `step2/shot.png` are two files.
+- **`metrics*.json` at the top of the folder is not published.** It is read as
+  [quality-gate numbers](../reference/card.md), as before.
+- **Where the files go** is `[artifacts] store` in `team.toml`. With the default, `"none"`, the result
+  only names paths on the worker: set `"lan"` or `"gh-release"` when the reviewer sits at another
+  machine. `max_mb` and `max_run_mb` limit what is published, and `keep_days` removes the files of
+  finished cards (see the [configuration reference](../reference/configuration.md#artifacts)).
+- **The merge queue runs the card's checks again and publishes nothing.** It has no run, so
+  `WORKCARD_RUN_DIR` is not set there. A check that also runs in the merge queue writes into a
+  temporary folder when the variable is absent.
+
 ## Choose the starting commit
 
 A card starts from the head of its repo's base branch, recorded when it is claimed. These fields

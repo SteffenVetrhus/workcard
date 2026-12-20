@@ -661,13 +661,18 @@ settings it had.
 
 ## [artifacts]
 
-Where the files a job produces go. The table merges with the default key by key.
+Where the files a run produces go: a job's output, and what an agent card's checks leave in the run's
+artifacts folder (see [Publish what a check produces](../how-to/write-a-card.md#publish-what-a-check-produces)).
+The table merges with the default key by key.
 
 | Key | Type | Default | File | Reload | What it does |
 |---|---|---|---|---|---|
 | `store` | `"none"` \| `"lan"` \| `"gh-release"` | `"none"` | team | yes | `"none"`: files stay on the worker and only their paths are reported. `"lan"`: copied to `path`. `"gh-release"`: uploaded to the release `fm-artifacts` of `repo`. |
 | `path` | string | not set | both | yes | The shared folder for `store = "lan"`. Required for it. |
 | `repo` | string | not set | team | yes | The `owner/repo` whose release holds the files for `store = "gh-release"`. Required for it. |
+| `max_mb` | number | not set | team | yes | A file an agent card's checks produced that is larger than this many megabytes is not published. The result names it; the check does not fail because of it. Not set: no limit. Job files are not limited. |
+| `max_run_mb` | number | not set | team | yes | The most megabytes one agent card run publishes. Files are taken in name order, and those past the limit are left out and named in the result. Not set: no limit. |
+| `keep_days` | number | not set | team | yes | Days after a run that its stored files are removed, once the card is merged, done, cancelled or superseded. A card that is still open keeps its files. Applies to `lan` and `gh-release`; the worker does it every few hours, and `work gc` does it at once. Not set: files are kept for good. |
 
 ## [groups.\<name\>]
 

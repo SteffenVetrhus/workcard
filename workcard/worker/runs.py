@@ -819,6 +819,13 @@ class RunsMixin:
             raise LeaseLost()
         run_dir = led.dir
         code_repo = card.repo or issue.repo
+        if not job:
+            # An agent card's checks publish what they leave in the run's artifacts folder (issue 2). Whatever is there
+            # now is the agent's own session's or the pre-flight's, and must not stand in for the commit made below.
+            try:
+                artifacts.fresh(run_dir / artifacts.FOLDER)
+            except OSError as e:
+                self.log(f"{issue.key}: could not empty the run's artifacts folder: {e}")
         check_cmds, _ = self.resolve_checks(card)          # match() refused cards with a missing command
         # generated outputs are rebuilt before the commit, so the tested commit contains them and a check
         # that regenerates them leaves the worktree unchanged (instead of invalidating the evidence)
@@ -904,8 +911,12 @@ class RunsMixin:
         else:
             new_state = "verified" if has_commits else "done"
         summary = led.summary()
+        # a job's runner names its files; an agent card's are what its checks left in the artifacts folder
+        produced, left_out = ([(Path(a), Path(a).name) for a in job.artifacts], []) if job else \
+            artifacts.select(self.cfg, artifacts.collect(run_dir / artifacts.FOLDER))
         evidence = verify.evidence(tested_sha, base_sha, stages, verify.environment(self.cfg),
-                                   job.artifacts if job else [], valid, invalid_reason)
+                                   [p for p, _ in produced], valid, invalid_reason,
+                                   names=[n for _, n in produced], skipped=left_out)
         write_json(run_dir / "evidence.json", evidence)
         result = {"key": issue.key, "run_id": r.run_id, "generation": r.generation, "host": self.cfg.host,
                   "vendor": r.vendor, "type": card.type, "size": card.size, "ok": ok, "state": new_state,
@@ -925,7 +936,20 @@ class RunsMixin:
             write_json(run_dir / "result.json", result)
             raise LeaseLost()
         result["card"] = self._card_version(issue, r)
-        result["artifacts"] = artifacts.put(self.cfg, issue.key, r.run_id, job.artifacts) if job else []
+        if job:
+            result["artifacts"] = artifacts.put(self.cfg, issue.key, r.run_id, job.artifacts)
+        else:
+            # Whether the checks passed or not: the recording of a failing walkthrough is what the next agent and the
+            # reviewer need. A store that cannot be reached must not cost the card its result.
+            try:
+                result["artifacts"] = artifacts.put(self.cfg, issue.key, r.run_id, [p for p, _ in produced],
+                                                    names=[n for _, n in produced])
+            except Exception as e:
+                why = self.redact(f"could not be published: {type(e).__name__}: {str(e)[:200]}")
+                self.log(f"{issue.key}: the checks' artifacts {why}")
+                left_out = left_out + [{"name": n, "mb": None, "why": why} for _, n in produced]
+            if left_out:
+                result["artifacts_skipped"] = left_out
         write_json(run_dir / "result.json", result)
         fields = {"base": base_sha, "branch": branch, "code_repo": code_repo, "last_result": result["ok"],
                   "publish": publish, "published": False, "title": issue.title, "inputs": r.inputs,

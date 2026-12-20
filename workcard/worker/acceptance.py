@@ -7,6 +7,8 @@ import threading
 
 from .. import affected, mergeq, state, studio
 
+ARTIFACT_LINES = 30          # links listed in a result comment; a check may leave a screenshot per step
+
 
 class AcceptanceMixin:
     """Accepting verified work in a team's name, the merge queue, and the report of a finished run."""
@@ -119,7 +121,17 @@ class AcceptanceMixin:
                           "Add them to the card's `allow_binary` if intended:"]
             lines += [f"- `{f}`" for f in result["binary_violations"][:20]]
         if result["artifacts"]:
-            lines += ["", "**Artifacts:**"] + [f"- {a}" for a in result["artifacts"]]
+            shown = result["artifacts"][:ARTIFACT_LINES]
+            lines += ["", "**Artifacts:**"] + [f"- {a}" for a in shown]
+            if len(result["artifacts"]) > len(shown):
+                lines.append(f"- and {len(result['artifacts']) - len(shown)} more (all are in the run's `result.json`)")
+        if result.get("artifacts_skipped"):
+            left = result["artifacts_skipped"]
+            lines += ["", "⚠️ Not published:"] + [
+                f"- `{s['name']}`" + (f" ({s['mb']} MB)" if s.get("mb") is not None else "") + f": {s['why']}"
+                for s in left[:ARTIFACT_LINES]]
+            if len(left) > ARTIFACT_LINES:
+                lines.append(f"- and {len(left) - ARTIFACT_LINES} more")
         for st in result["stages"]:
             if st["status"] == "flaky":
                 lines += ["", f"⚠️ `{st['cmd']}` passed after a rerun: flaky "

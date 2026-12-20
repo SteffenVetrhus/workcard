@@ -185,7 +185,7 @@ is a file like any other: an edit outside the card's scope gets the scope warnin
 | `.foreman/notes.md` | Notes for the director. Posted on the issue when the run ends. | `work note`. |
 | `.foreman/done.json` | The agent's summary. | `work done`. |
 | `.foreman/metrics.json` | Numbers the run reported, as one JSON object. | Checks, scripts, `work unity test`, job runners. |
-| `.foreman/artifacts/` | A job's output files. Any `metrics*.json` here is read as metrics too. | Job runners, the Unity package. |
+| `.foreman/artifacts/` | A job's output files, and on an agent card whatever its checks produce for the reviewer: the worker empties the folder before it verifies and publishes what is in it afterwards. Any `metrics*.json` at its top is read as metrics, kept, and not published. | Job runners, the Unity package, checks. |
 | `.foreman/unity-test/` | The log and results of `work unity test` when it runs inside a run. | `work unity test`. |
 | `.foreman/evidence.json` | The evidence: tested commit, each check's result, tool versions, artifact hashes. | The worker, after the checks. |
 | `.foreman/result.json` | The run's outcome: state, checks, usage, cost, risk. | The worker, at the end. |
@@ -242,14 +242,16 @@ recipe there. Recipes, `director.md` and `validation.json` are still read from `
 | `fm/<owner>/<repo>/<n>/g<gen>` | Branch in the code repo | One generation's work. The worker pushes exactly the tested commit to it. A branch is never reused or deleted by a later generation. |
 | `fm/<owner>/<repo>/<n>/g<gen>-agent` | Branch in the code repo | The handoff branch for a cloud session: the run's base plus one commit that adds `.foreman-task.md`. The session pushes its result here. The worker removes the brief file before it commits the result. |
 | `fm/accepted/<owner>/<repo>/<n>` | Tag in the code repo | The accepted commit of a card. Created before the acceptance is recorded. Moved only for a merge fix that the merge queue sent back for a new generation and that was accepted again. |
-| `fm-artifacts` | Release tag in the `[artifacts] repo` repository | One rolling release that holds job artifacts, with `[artifacts] store = "gh-release"`. Each asset is named `<owner>__<repo>-<n>-<run id>-<file>`. |
+| `fm-artifacts` | Release tag in the `[artifacts] repo` repository | One rolling release that holds the artifacts of jobs and checks, with `[artifacts] store = "gh-release"`. Each asset is named `<owner>__<repo>-<n>-<run id>-<file>`. |
 | `Foreman-Run: <run id>` | Commit message trailer | Marks the commit a run made. |
 | `Foreman-Done: <run id>` | Commit message trailer | Marks the commit a cloud session pushed as its result. |
 | `fm-merge`, `fm-dry`, `fm-main-check` | Local branches in the `merge/` and `merge-dry/` clones | Working branches of the merge queue. Never pushed. |
 
 With `[artifacts] store = "lan"`, artifacts are copied to
 `<[artifacts] path>/<owner>__<repo>-<n>-<run id>/`. With `store = "none"` (the default) they stay in
-the worktree and the run reports their paths.
+the worktree and the run reports their paths. A file a check left in a subfolder of the artifacts folder
+keeps that subfolder under the shared folder; in a release asset's name `/` becomes `-`.
+`[artifacts] keep_days` removes the stored files of finished cards.
 
 ## Outside the Workcard home
 
