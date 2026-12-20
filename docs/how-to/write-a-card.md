@@ -40,6 +40,21 @@ nothing the second time.
 Save it as `card.md` and follow the steps. The [card reference](../reference/card.md) lists every
 field; this page covers the ones you need most.
 
+A card for a web app has the same shape. Its checks are the repo's own commands:
+
+```yaml
+type: agent
+goal: "The order history page lists a customer's orders, newest first"
+acceptance:
+  - "pnpm --filter @app/web test order-history"
+  - "pnpm --filter @app/web build"
+scope:
+  paths:
+    - "apps/web/src/screens/order-history/**"
+budget: { minutes: 20, tool_calls: 40, tokens: 200k, files: 4 }
+size: S
+```
+
 ## Steps
 
 ### 1. Write the goal and the checks
@@ -265,6 +280,15 @@ acceptance:
 # team.toml
 [defaults]
 targets = { windows = "powershell.exe -NoProfile -File build.ps1 {target}", posix = "make {target}" }
+```
+
+In a JavaScript repo the package manager is the same on every OS, and one line makes `target: check`
+run `pnpm check` everywhere. `work setup` writes this line, commented out, for the package manager it
+finds:
+
+```toml
+[defaults]
+targets = { windows = "pnpm {target}", posix = "pnpm {target}" }
 ```
 
 The OS keys are `windows`, `linux`, `darwin` and `posix` (Linux and macOS). Each worker runs the

@@ -156,6 +156,41 @@ percentage, a due date, a forecast, a burn-up line or a finished state. This `la
    `.workcard/recipes/` holds none. Move them when you can (`git mv .foreman/recipes .workcard/recipes`):
    `.foreman/` is also the folder every run works in, and a card cannot add a recipe to it.
 
+   A repo that is not a Unity project writes its own recipes the same way. This one, saved as
+   `.workcard/recipes/screen.yml` in a pnpm monorepo, files a page of a web app as a view with its
+   unit test and then a browser test against a built app. Change the paths and the checks to your
+   repo's:
+
+   ```yaml
+   name: screen
+   description: A page of the web app - the view with its unit test, then a browser test of the flow.
+   params:
+     name: {required: true, help: "Screen name, e.g. Order History"}
+     app: {default: "apps/web"}
+   parent:
+     title: "Screen: {name}"
+     goal: "A signed-in customer can open and use the {name} screen"
+     size: L
+   children:
+     - title: "{name}: view and unit test"
+       goal: "The {name_pascal} view shows its data, covered by a unit test"
+       size: S
+       scope: {paths: ["{app}/src/screens/{name_slug}/**"]}
+       acceptance: ["pnpm --filter @app/web test {name_slug}"]
+     - title: "{name}: browser test"
+       goal: "A browser test opens the {name} screen, uses it and passes against a built app"
+       size: M
+       depends_on_local: [0]
+       scope: {paths: ["{app}/e2e/{name_slug}.spec.ts"]}
+       acceptance:
+         - "pnpm --filter @app/web build"
+         - "pnpm exec playwright test {app}/e2e/{name_slug}.spec.ts"
+   ```
+
+   ```bash
+   work recipe new screen --name "Order History"
+   ```
+
    The worker fetches its clone when it starts a run, so a recipe merged to the base branch is found
    from then on. To use one sooner, or on a machine with no worker, run `work recipe new` from an
    up-to-date checkout of your own.

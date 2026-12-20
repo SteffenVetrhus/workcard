@@ -26,6 +26,11 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   a source is planned once (`--again` to repeat), and the source is told when the plan is filed and when the work is
   done or cancelled (`[cards] source_comment`). `/work-breakdown` and `foreman_plan_context` take a plain issue the
   same way. See "Plan from a plain issue" in "Plan and approve work". (#8)
+- `work setup` says in a new `team.toml` which files agents may never edit: the scenes, prefabs and art of a Unity
+  project when it finds one in the checkout it runs in, and `[defaults] forbid = []` otherwise, with the Unity list
+  and a `targets` line for the detected package manager as commented examples. `--kind unity|other` decides it on the
+  command line. The built-in default and existing `team.toml` files do not change. The docs gained a web card and a
+  web recipe to copy. (#7)
 
 ### Changed
 - A code repo's own files for Workcard live in `.workcard/`: `recipes/*.yml`, `director.md`, and for the Unity package

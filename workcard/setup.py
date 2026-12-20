@@ -52,7 +52,7 @@ args = ["--sandbox", "workspace-write"]
 # env_from = {{ ANTHROPIC_API_KEY = "WORKCARD_CLAUDE_API_KEY" }}
 # args = ["--permission-mode", "acceptEdits", "--model", "sonnet"]
 
-[artifacts]
+{defaults}[artifacts]
 store = "none"                # none | lan (path = "//nas/workcard") | gh-release (repo = "org/workcard-control")
 # max_mb = 200                # a file a card's checks produced that is larger is not published
 # keep_days = 30              # stored files of finished cards are removed this long after the run
@@ -80,6 +80,72 @@ url = {control}
 backend = {queue}
 path = {queue_path}
 """
+
+
+KINDS = ("unity", "other")
+# the package managers a commented `[defaults] targets` line is written for, by the file that gives each away
+PACKAGE_MANAGERS = (("pnpm-lock.yaml", "pnpm {target}"), ("pnpm-workspace.yaml", "pnpm {target}"),
+                    ("yarn.lock", "yarn {target}"), ("package-lock.json", "npm run {target}"),
+                    ("package.json", "npm run {target}"), ("Makefile", "make {target}"))
+
+
+def detect_repo(cwd=None, repos: list[str] | None = None) -> dict | None:
+    """What kind of repo `work setup` was started in: {root, kind, targets} (kind "unity" when a Unity project is in
+    it, at most two folders down, else "other"; targets: the command a check target runs through, or None). None
+    when the folder is not a git checkout, or is the checkout of a repo other than the ones named with --repo: a
+    guess from an unrelated folder would write the wrong defaults for the whole team."""
+    p = run(["git", "rev-parse", "--show-toplevel"], cwd=cwd or Path.cwd(), check=False, timeout=30)
+    if p.returncode != 0 or not p.stdout.strip():
+        return None
+    root = Path(p.stdout.strip())
+    if repos:
+        origin = run(["git", "remote", "get-url", "origin"], cwd=root, check=False, timeout=30).stdout.strip().lower()
+        origin = origin.removesuffix(".git").rstrip("/")
+        if not any(origin.endswith("/" + r.lower()) or origin.endswith(":" + r.lower()) for r in repos):
+            return None
+    mark = Path("ProjectSettings") / "ProjectVersion.txt"
+    unity = (root / mark).exists() or any(root.glob(f"*/{mark.as_posix()}")) or any(root.glob(f"*/*/{mark.as_posix()}"))
+    targets = next((cmd for name, cmd in PACKAGE_MANAGERS if (root / name).exists()), None)
+    return {"root": root, "kind": "unity" if unity else "other", "targets": targets}
+
+
+def defaults_block(kind: str | None, targets: str | None = None) -> str:
+    """The `[defaults]` table a new team.toml starts with (issue 7). The built-in `forbid` list protects a Unity
+    project's scenes, prefabs and art, and a team that never saw it had a PNG icon or a screenshot fixture refused
+    on its first web card. So the list is written out where a Unity project was found, and `forbid = []` with the
+    list as a commented example where one was not. `kind` None (nothing is known): no table, the built-in list
+    applies, as before."""
+    if kind not in KINDS:
+        return ""
+    listed = json.dumps(config.BINARY_FORBID)
+    lines = ["[defaults]"]
+    if kind == "unity":
+        lines += ["# Globs no agent run may change unless the card lists the path in `allow_binary`: Unity scenes, prefabs",
+                  "# and art, which an agent cannot edit safely as text. `forbid = []` protects nothing.",
+                  f"forbid = {listed}"]
+    else:
+        lines += ["# Globs no agent run may change unless the card lists the path in `allow_binary`. Empty: no file is",
+                  "# protected. A Unity project protects its scenes, prefabs and art:",
+                  f"# forbid = {listed}",
+                  "forbid = []"]
+    example = targets or "make {target}"
+    lines += ["# A check may name a target (`target: check`) in place of a command, and run on Windows and Linux alike:",
+              f'# targets = {{ windows = "{example}", posix = "{example}" }}']
+    return "\n".join(lines) + "\n\n"
+
+
+def team_kind(kind: str | None, repos: list[str], yes: bool, ask, say, cwd=None) -> tuple[str | None, str | None]:
+    """(kind, targets) for a new team.toml: the `--kind` given; else what the checkout `work setup` runs in shows;
+    else the person's answer; else, with --yes and nothing to go by, None: no `[defaults]` table is written and the
+    built-in list applies, as it always did."""
+    found = detect_repo(cwd, repos)
+    targets = found["targets"] if found else None
+    if kind is None and found:
+        kind = found["kind"]
+        say(f"  {found['root']}: " + ("a Unity project" if kind == "unity" else "no Unity project in it"))
+    elif kind is None and not yes:
+        kind = "unity" if ask("Does this team work on a Unity project? [y/N] ").strip().lower() in ("y", "yes") else "other"
+    return kind, targets
 
 
 def toml_str(s) -> str:
@@ -208,7 +274,10 @@ def update_worker_toml(path: Path, host: str | None, machine: dict, control_url:
         say(f"    {what}")
 
 
-def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: str | None = None) -> None:
+def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: str | None = None,
+                     kind: str | None = None, targets: str | None = None) -> None:
+    """Create team.toml when the control repo has none; an existing one only gets repos it lacks. `kind` ("unity",
+    "other" or None) and `targets` choose the `[defaults]` table a new file starts with (defaults_block)."""
     import tomllib
     path = control.root / config.TEAM_FILE
     if not path.exists():
@@ -216,10 +285,16 @@ def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: 
         reviewers = (f"reviewers = {json.dumps([login])}        # who may accept a verified commit (work accept); GitHub logins"
                      if login else
                      '# reviewers = ["<your GitHub login>"]   # nobody may accept yet: put your login here and remove the leading "# "')
-        text = TEAM_TEMPLATE.format(prefer=json.dumps(vendors or ["claude"]), reviewers=reviewers, repos=repos_block(repos))
+        text = TEAM_TEMPLATE.format(prefer=json.dumps(vendors or ["claude"]), reviewers=reviewers, repos=repos_block(repos),
+                                    defaults=defaults_block(kind, targets))
         control.transact(lambda root: (root / config.TEAM_FILE).write_text(text, encoding="utf-8"),
                          "create team.toml")
         say(f"  created team settings ({config.TEAM_FILE} in the control repo)")
+        if kind == "unity":
+            say("  [defaults] forbid protects Unity scenes, prefabs and art from agent edits (change it with work team edit)")
+        elif kind == "other":
+            say("  [defaults] forbid is empty: no file type is protected from agent edits (a Unity project would protect "
+                "its scenes and art; see the commented line, work team edit)")
         say(f"  {login} is its reviewer: the one who may accept work with work accept (change `reviewers` with work team edit)"
             if login else
             "  no login found for its `reviewers`, so nobody can work accept yet: run `work team edit` and add\n"
@@ -247,7 +322,7 @@ def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: 
 def setup(control: str | None = None, repos: list[str] | None = None, host: str | None = None,
           yes: bool = False, integrate: bool = True, service: bool | None = None,
           queue: str | None = None, queue_path: str | None = None, ask=input, say=print,
-          create_control: bool = False) -> int:
+          create_control: bool = False, kind: str | None = None) -> int:
     from .control import ControlRepo
     from .queue import make_queue
     repos = repos or []
@@ -313,7 +388,10 @@ def setup(control: str | None = None, repos: list[str] | None = None, host: str 
         say(f"  control repo: {ctl.root} is not a git clone after cloning {control_url}; check the URL and `gh auth setup-git`")
         return 1
     ctl.refresh()
-    ensure_team_file(ctl, machine["vendors"], repos, say, login=reviewer_login(cfg))
+    targets = None
+    if not (ctl.root / config.TEAM_FILE).exists():         # a new team: which files may agents never edit?
+        kind, targets = team_kind(kind, repos, yes, ask, say)
+    ensure_team_file(ctl, machine["vendors"], repos, say, login=reviewer_login(cfg), kind=kind, targets=targets)
     cfg = config.load()
 
     q = make_queue(cfg)

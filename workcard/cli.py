@@ -62,7 +62,7 @@ def cmd_setup(a):
     from .setup import setup
     raise SystemExit(setup(control=a.control, repos=a.repo, host=a.host, yes=a.yes,
                            integrate=not a.no_integrate, service=False if a.no_service else (True if a.service else None),
-                           queue=a.queue, queue_path=a.queue_path, create_control=a.create_control))
+                           queue=a.queue, queue_path=a.queue_path, create_control=a.create_control, kind=a.kind))
 
 
 def cmd_init(a):
@@ -2172,6 +2172,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--queue", choices=["github", "file"],
                    help="where cards are kept (default: what this machine's worker.toml says, else github)")
     s.add_argument("--queue-path", help="the folder for --queue file")
+    s.add_argument("--kind", choices=["unity", "other"],
+                   help="for a new team.toml: `unity` protects scenes, prefabs and art from agent edits ([defaults] forbid), "
+                        "`other` protects nothing. Left out: decided from the checkout you run it in, else asked")
     s.set_defaults(fn=cmd_setup)
 
     s = sub.add_parser("init", help="(older name) non-interactive setup without apps or service")

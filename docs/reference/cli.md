@@ -698,7 +698,7 @@ Free the disk now: remove the worktrees of finished cards and old failed runs.
 
 Set up this machine: config, control repo, labels, apps, background worker.
 
-`work setup [--control <control>] [--create-control] [--repo <repo>] [--host <host>] [--yes] [--no-integrate] [--service] [--no-service] [--queue <queue>] [--queue-path <queue_path>]`
+`work setup [--control <control>] [--create-control] [--repo <repo>] [--host <host>] [--yes] [--no-integrate] [--service] [--no-service] [--queue <queue>] [--queue-path <queue_path>] [--kind <kind>]`
 
 | Argument | Default | What it does |
 |---|---|---|
@@ -712,6 +712,7 @@ Set up this machine: config, control repo, labels, apps, background worker.
 | `--no-service` |  | Do not install the background worker |
 | `--queue` |  | Where cards are kept (default: what this machine's worker.toml says, else github). One of: `github`, `file`. |
 | `--queue-path` |  | The folder for --queue file |
+| `--kind` |  | For a new team.toml: `unity` protects scenes, prefabs and art from agent edits ([defaults] forbid), `other` protects nothing. Left out: decided from the checkout you run it in, else asked. One of: `unity`, `other`. |
 
 ### `work init`
 

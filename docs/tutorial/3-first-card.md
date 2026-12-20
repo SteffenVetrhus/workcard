@@ -30,7 +30,9 @@ work setup --control acme/workcard-control --repo acme/game
 2. Detects your agent CLIs, Blender, Unity editors and an NVIDIA GPU.
 3. Writes this machine's settings to `worker.toml` in the Workcard home (`~/.workcard`).
 4. Clones the control repo and creates the shared settings file, `team.toml`, in it, with your GitHub login
-   as its reviewer.
+   as its reviewer. Run from inside your code repo's checkout, it also writes which files agents may never
+   edit (`[defaults] forbid`): the scenes, prefabs and art of a Unity project when it finds one, and nothing
+   otherwise. Outside a checkout it asks; `--kind unity` or `--kind other` answers on the command line.
 5. Creates the `fm:*` labels on `acme/game`.
 6. Installs the `foreman` skill, the `/work-*` commands and the MCP server into each agent CLI it found.
 7. Asks `Run the worker in the background at login? [Y/n]`. Answer `n` for now, so that you can watch the
@@ -84,6 +86,12 @@ change your repository can check with one command. For a Python repository:
 
 ```bash
 work task new acme/game --title "Add slugify" --goal "slugify('Ashen Marsh') returns 'ashen-marsh'; add the function and a test" --accept "pytest tests/test_slug.py" --paths src/slug.py --paths tests/test_slug.py --size S
+```
+
+For a web app in a pnpm monorepo, the same card names the package's own test command:
+
+```bash
+work task new acme/app --title "Format prices" --goal "formatPrice(1999, 'NOK') returns 'kr 19,99'; add the function and a test" --accept "pnpm --filter @app/web test format-price" --paths apps/web/src/lib/format-price.ts --paths apps/web/src/lib/format-price.test.ts --size S
 ```
 
 - `--accept` is the check. Use a command that fails today and passes when the work is done.
