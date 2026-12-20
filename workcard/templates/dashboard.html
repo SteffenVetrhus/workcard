@@ -1622,9 +1622,13 @@ const ACCEPTS = { none: "Nothing", low: "Low risk", medium: "Low and medium" };
 document.addEventListener("click", e => { const b = e.target.closest("[data-copy]"); if (!b) return;
   navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1500); }, () => {}); });
 // ---- one list of what needs you: the desk, tasks whose next move is yours, and studio-wide asks ----
-const KIND = { blocked: ["blocked", "Blocked"], review: ["review", "Review"], merge: ["merge", "Won't merge"], merging: ["idle", "Merging"], approve: ["approve", "Approve"], limit: ["limit", "Limit"] };
+const KIND = { question: ["review", "Question"], blocked: ["blocked", "Blocked"], review: ["review", "Review"], merge: ["merge", "Won't merge"], merging: ["idle", "Merging"], approve: ["approve", "Approve"], limit: ["limit", "Limit"] };
 function needsItems(st) {
   const items = [], seen = new Set(), add = x => { if (x.key && seen.has(x.key)) return; if (x.key) seen.add(x.key); items.push(x); };
+  // a card that stopped on a question waits for an answer: listed first, and not again as blocked
+  ((st.needs_you || {}).questions || []).forEach(q => add({ key: q.key, title: q.title, kind: "question",
+    why: "the agent asks: " + q.question + ((q.options || []).length ? " — " + q.options.map((o, i) => `${i + 1}. ${o}`).join("; ") : ""),
+    accept: `work answer ${q.key} ${(q.options || []).length ? "--option N" : '"…"'}`, noActs: true }));
   ((st.studio && st.studio.desk) || []).forEach(d => add({ ...d, kind: d.kind || "review" }));
   (st.tasks || []).forEach(t => {
     if (!String(t.owner || "").startsWith("you")) return;
@@ -1649,7 +1653,7 @@ function needsItems(st) {
   (n.alerts || []).forEach(a => add({ title: a.title, kind: "limit", label: a.label || "Attention", why: a.why || "", accept: a.cmd || null, noActs: true }));
   (n.near_cap || []).forEach(c => add({ title: `${c.vendor} is at ${c.percent}% of its ${c.kind} cap`, kind: "limit", label: "Near cap",
     why: (c.waiting || []).length ? `${c.waiting.length} queued card(s) need ${c.vendor}; they wait once it is at its cap` : "", noActs: true }));
-  const rank = { merge: 0, limit: 1, blocked: 2, review: 3, approve: 4, merging: 5 };
+  const rank = { question: 0, merge: 0, limit: 1, blocked: 2, review: 3, approve: 4, merging: 5 };
   return items.map((x, i) => [x, i]).sort((a, b) => (rank[a[0].kind] ?? 9) - (rank[b[0].kind] ?? 9) || a[1] - b[1]).map(p => p[0]);
 }
 function itemActs(d) {

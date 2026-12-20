@@ -18,7 +18,7 @@ HOOK_EVENTS = ("SessionStart", "PreToolUse", "PostToolUse", "Stop")
 
 
 FOREMAN_MCP_TOOLS = ("mcp__foreman__foreman_done", "mcp__foreman__foreman_note", "mcp__foreman__foreman_checkpoint",
-                      "mcp__foreman__foreman_budget",
+                      "mcp__foreman__foreman_budget", "mcp__foreman__foreman_ask",
                       # 2026-11-26: a Claude reviewer reached "pass", called this tool, was refused, and ended the review
                       # with "record it by hand" (#1707 six times, #1641 twice). Inside a run it only writes verdict.json.
                       "mcp__foreman__foreman_verdict")

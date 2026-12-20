@@ -253,7 +253,7 @@ def test_claude_run_allows_exactly_its_acceptance_commands():
     rules = ClaudeAdapter.allowed_tools({"acceptance": [{"cmd": "pytest tests/test_zone.py"}, {"cmd": "npm test"},
                                                         {"cmd": 'python -c "print(1)"'}]}, windows=False)
     own = [f"Bash({launcher} {cmd}:*)" for launcher in ("work", "workcard", "fm", "python -m workcard", "python -m foreman")
-           for cmd in ("budget", "checkpoint", "note", "done", "verdict", "triage", "director", "measure")]
+           for cmd in ("budget", "checkpoint", "note", "done", "ask", "verdict", "triage", "director", "measure")]
     assert rules == [*own,                        # what a run reports with: never `work:*` (2026-12-13, test_in_run_guard)
                      "Bash(pytest tests/test_zone.py)", "Bash(npm test)",
                      *FOREMAN_MCP_TOOLS]          # plus the run's own report tools (they are not commands)

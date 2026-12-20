@@ -20,6 +20,7 @@ Each guide does one job and assumes you have finished the tutorial.
 - [Write a card](how-to/write-a-card.md)
 - [Plan and approve work](how-to/plan-and-approve-work.md)
 - [Review and accept work](how-to/review-and-accept.md)
+- [Answer a question from an agent](how-to/answer-a-question.md)
 - [Approve a milestone](how-to/approve-a-milestone.md)
 - [Coordinate parallel work](how-to/coordinate-parallel-work.md): groups, locks, pins, standing rules, shared budgets
 - [Milestones, recipes and schedules](how-to/milestones-recipes-schedules.md)

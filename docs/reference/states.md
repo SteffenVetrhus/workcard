@@ -146,6 +146,15 @@ card starts with `blocked: tooling:` for every kind except `preflight`.
   director decides.
 - **`work retry`** clears any tooling block at once and resets the count.
 
+### Questions
+
+A build agent that runs `work ask` ends its run on a question. The card is `blocked` and its reason
+starts with `question:`, but it is not a failure and not a tooling block: no check runs, the run does
+not count toward a mandate's `max_attempts`, nothing retries it by itself, no lead triages it and the
+automatic director is not asked. The issue carries the label `fm:question` next to `fm:blocked`.
+`work answer` records a person's answer in the card's notes and sends the card to `ready`; `work retry`
+sends it back without one. See [Answer a question from an agent](../how-to/answer-a-question.md).
+
 ### Block causes
 
 A blocked run that is not a tooling block gets a cause. Workcard compares causes to stop a card that
@@ -246,11 +255,12 @@ reasons are stored in the card's record and shown on the dashboard.
 
 ## Notify event names
 
-`[notify] events` in `team.toml` lists the notices to send. Leave it out to send all twelve.
+`[notify] events` in `team.toml` lists the notices to send. Leave it out to send all thirteen.
 
 | Event | Sent when |
 |---|---|
-| `blocked` | A card is blocked. Sent once per blocked run. |
+| `blocked` | A card is blocked. Sent once per blocked run. Not sent for a card that waits on a question. |
+| `question` | A build agent stopped a card on a question (`work ask`), and the card waits for `work answer`. Sent once per question. |
 | `review` | A verified card with an open pull request waits for a person. Not sent while its team's lead may decide it, or while a correction of it is in progress. |
 | `approval` | A planned parent has proposed children that wait for `work approve`. |
 | `backstop` | A card's latest run reached its backstop: it ran far past its time budget and was told to stop. |

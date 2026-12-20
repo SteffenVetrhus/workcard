@@ -274,8 +274,61 @@ def retry(cfg, queue, control, key: str) -> tuple[bool, str]:
     if not ok:
         return False, f"not retried: {key} is {control.task(key)['state']} (only blocked tasks can be retried)"
     queue.set_state(repo, int(n), "ready")
+    clear_question_flag(queue, control, key)
     from .approval import not_approved_note
     return True, msg + not_approved_note(control, queue, key)
+
+
+def clear_question_flag(queue, control, key: str) -> None:
+    """Take the `fm:question` label off a card that has ever stopped on a question and waits on none now."""
+    from . import questions
+    rec = control.task(key)
+    if not rec.get("questions") or questions.open_question(rec):
+        return
+    repo, _, n = key.rpartition("#")
+    try:
+        queue.set_flag(repo, int(n), "question", False)
+    except Exception:
+        pass                                           # a label for people to filter on; the record is what counts
+
+
+def answer(cfg, queue, control, key: str, text: str | None = None, option: int | None = None) -> tuple[bool, str]:
+    """A person's answer to the question a card stopped on (questions.py): the question and the answer go into the
+    card's notes, that text is approved by the person answering, and the card is ready again. Only someone who may
+    release the card answers it, and never from inside a run (cli.main refuses every person's command there)."""
+    from . import approval, people, questions
+    control.refresh()
+    refused = people.check_card(cfg, control, queue, people.RELEASE, key)
+    if refused:
+        return False, refused
+    rec = control.task(key)
+    asked = questions.open_question(rec)
+    if asked is None:
+        return False, (f"not answered: {key} is not waiting on a question"
+                       + (f" (it is {rec.get('state')})" if rec.get("state") else ""))
+    said, why = questions.choose(asked, text, option)
+    if said is None:
+        return False, f"not answered: {why}"
+    by = approval.signer(cfg)
+    repo, _, n = key.rpartition("#")
+    issue = queue.get(repo, int(n))
+    body = issue.body.rstrip() + "\n\n" + questions.notes_block(asked, said, by) + "\n"
+    queue.edit_body(repo, int(n), body)
+    approved = _approve_written(control, queue, issue, by, body)
+    history = [dict(q) for q in rec.get("questions") or [] if isinstance(q, dict)]
+    history[-1].update(answer=said, answered_by=by, answered_at=iso())
+    if not control.set_task_state(key, "ready", expect=("blocked",), questions=history, blocked_reason=None,
+                                  **state.RETRY_RESET):
+        return False, f"not answered: {key} is {control.task(key)['state']} by now"
+    queue.set_state(repo, int(n), "ready")
+    clear_question_flag(queue, control, key)
+    try:
+        queue.comment(repo, int(n), f"Workcard: answered by {by}; the card is ready again, and the next run has the "
+                                    f"question and the answer in its brief.\n\n> " + said.replace("\n", "\n> "))
+    except Exception:
+        pass
+    return True, (f"{key} is answered and back to ready; the next free worker starts a new generation"
+                  + ("" if approved else approval.not_approved_note(control, queue, key)))
 
 
 def approve_milestone(cfg, queue, control, milestone: str, max_usd: float | None = None,

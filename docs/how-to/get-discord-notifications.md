@@ -72,16 +72,17 @@ discord_webhook_env = "WORKCARD_DISCORD_WEBHOOK"
 events = ["blocked", "review", "owner", "build", "stalled"]
 ```
 
-The twelve event names:
+The thirteen event names:
 
 | About | Events |
 |---|---|
-| One card | `blocked`, `review`, `approval`, `backstop`, `owner` |
+| One card | `blocked`, `question`, `review`, `approval`, `backstop`, `owner` |
 | Spending and limits | `cap`, `mandate` |
 | A milestone, a build or a metric | `milestone`, `build`, `quality` |
 | The whole board | `digest` (step 6), `stalled` (step 5) |
 
-In that order they report: a blocked card, a verified card with a published pull request and its
+In that order they report: a blocked card, a card whose agent stopped on a question
+([Answer a question from an agent](answer-a-question.md)), a verified card with a published pull request and its
 tested commit, a plan that waits for approval, a run stopped by the backstop, a card handed to the
 director, a vendor at 80% of a spending cap, a mandate near or at a limit, a milestone forecast at
 risk or late, a build ready to try, and a failed quality gate. `owner` is also the event of two

@@ -22,6 +22,7 @@ import re
 from datetime import datetime, timezone
 
 from . import console as con
+from . import questions
 from .flow import WIP_RE, jobs_line
 
 DONE_STATES = ("merged", "done", "cancelled", "superseded")
@@ -141,6 +142,10 @@ def desk(cfg, f: dict) -> dict:
         last = (rec.get("triage") or [{}])[-1]
         if st == "blocked" and last.get("action") in ("split", "escalate") and last.get("generation") == rec.get("generation"):
             out[i.key] = "blocked; the lead asks you to " + ("split it" if last["action"] == "split" else "decide")
+        asked = questions.open_question(rec) if st == "blocked" else None
+        if asked:
+            out[i.key] = (f"the agent asks: {' '.join(asked['question'].split())[:160]} "
+                          f"(work answer {i.key.rpartition('#')[2]}" + (" --option N" if asked.get("options") else "") + ")")
         if st == "accepted" and rec.get("merge_failure"):
             mf = rec["merge_failure"]
             said = (mf.get("detail") or mf.get("why")) if isinstance(mf, dict) else None

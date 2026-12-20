@@ -592,6 +592,7 @@ Rules applied when a card is filed.
 |---|---|---|---|---|---|
 | `forbid_acceptance` | list of strings or tables | not set | team | yes | Checks that are refused when a card is filed or amended, such as an unfiltered full suite. See the note below and [Run fewer tests per card](../how-to/run-fewer-tests-per-card.md). |
 | `overlap_warn` | int | `3` | team | n/a | Filing warns when a card's scope overlaps the scope of this many ready or claimed cards. `0` turns the warning off. See [Write a card](../how-to/write-a-card.md). |
+| `max_questions` | int | `3` | team | yes | How many questions one card may stop on with `work ask`. Past it `work ask` is refused and the agent finishes with what it has. `0`: an agent cannot stop a card on a question. See [Answer a question from an agent](../how-to/answer-a-question.md). |
 | `max_correction_depth` | int | `4` | team | yes | How long a chain of automatic corrections may get. At the limit no further correction is filed and the card goes to the director's desk. `0`: no correction is filed automatically. See [Review and accept](../how-to/review-and-accept.md). |
 
 No other key is allowed in `[cards]`.
@@ -614,7 +615,7 @@ Shown in use: [Get Discord notifications](../how-to/get-discord-notifications.md
 | Key | Type | Default | File | Reload | What it does |
 |---|---|---|---|---|---|
 | `discord_webhook_env` | string | not set | team | yes | Name of the environment variable that holds the Discord webhook URL on each machine. When absent, no notice is sent. The URL itself never goes in a settings file. |
-| `events` | list of strings | `["blocked", "review", "approval", "backstop", "cap", "milestone", "mandate", "build", "quality", "digest", "owner", "stalled"]` | team | yes | The kinds of notice to send. |
+| `events` | list of strings | `["blocked", "review", "approval", "backstop", "cap", "milestone", "mandate", "build", "quality", "digest", "owner", "stalled", "question"]` | team | yes | The kinds of notice to send. |
 | `digest_at` | string | not set | team | yes | Local time, `"HH:MM"`, from which the daily digest is sent. When absent, no digest. |
 | `discord_users` | table | not set | team | yes | Maps a GitHub login to a Discord user id (15 to 22 digits). A notice about a card that waits for a person mentions the people it waits for. |
 | `stalled_after_minutes` | number | not set | team | yes | Send one `stalled` notice when no card has been able to move for this long. Must be above 0. When absent, none. |

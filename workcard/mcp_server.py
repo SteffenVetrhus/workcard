@@ -23,7 +23,7 @@ Workcard turns work into quantified task cards on GitHub issues that workers on 
 in parallel. Use foreman_plan_context + foreman_submit_plan to break down a task of any size
 (you write the breakdown; the tool validates and files it). Nothing runs until the user approves
 with foreman_approve. Inside a foreman run, use foreman_budget / foreman_checkpoint /
-foreman_note / foreman_done."""
+foreman_note / foreman_done, and foreman_ask when the goal depends on a decision that is not yours."""
 
 REPO = {"type": "string", "description": "owner/name. Optional when only one repo is configured "
                                          "or the current folder is a clone of it."}
@@ -112,6 +112,11 @@ TOOLS = [
      _schema({"text": {"type": "string"}}, ["text"])),
     ("foreman_done", "[inside a run] Declare the task finished; the worker verifies acceptance.",
      _schema({"summary": {"type": "string"}}, ["summary"])),
+    ("foreman_ask", "[inside a run] End the run on a question only a person can answer (a business rule, an ambiguous "
+                    "requirement) instead of guessing. Nothing you wrote is verified and the card waits for the answer; "
+                    "end your session after calling it.",
+     _schema({"question": {"type": "string"}, "context": {"type": "string"},
+              "options": {"type": "array", "items": {"type": "string"}}}, ["question"])),
 ]
 
 
@@ -154,8 +159,9 @@ def call(name: str, args: dict) -> str:
     from .taskspec import (CardError, TaskCard, filing_errors, filing_warnings, overlap_warnings, render_body,
                            split_joined)
 
-    if name in ("foreman_budget", "foreman_checkpoint", "foreman_note", "foreman_done"):
+    if name in ("foreman_budget", "foreman_checkpoint", "foreman_note", "foreman_done", "foreman_ask"):
         fn = {"foreman_budget": lambda: runtools.budget(),
+              "foreman_ask": lambda: runtools.ask(args["question"], args.get("context") or "", args.get("options") or []),
               "foreman_checkpoint": lambda: runtools.checkpoint(args["text"]),
               "foreman_note": lambda: runtools.note(args["text"]),
               "foreman_done": lambda: runtools.done(args["summary"])}[name]

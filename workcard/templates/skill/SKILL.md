@@ -78,4 +78,7 @@ folder alone does not mean that: a repository keeps its recipes there. Inside a 
 - stay in scope and on budget (`foreman_budget` or `work budget`; check every ~15 actions)
 - record extra findings with `foreman_note` instead of acting on them
 - run the acceptance commands, then `foreman_done(summary)`. If unfinished, `foreman_checkpoint` first
+- if the goal depends on a decision that is not yours (a business rule, an ambiguous requirement), do not guess:
+  `foreman_ask(question, context, options)` or `work ask`, then end the session. Nothing you wrote is verified and
+  the card waits for a person's answer, so ask before you build on the open decision
 - do not push or open PRs; the worker does that

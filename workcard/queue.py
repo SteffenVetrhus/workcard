@@ -27,6 +27,9 @@ STATES = ("proposed", "planned", "ready", "claimed", "verified", "accepted", "me
 LABEL_COLORS = {"proposed": "c5def5", "planned": "bfd4f2", "ready": "0e8a16", "claimed": "fbca04",
                 "verified": "1d76db", "accepted": "0052cc", "merged": "5319e7", "done": "5319e7",
                 "blocked": "d93f0b", "cancelled": "cccccc", "superseded": "cccccc"}
+# Labels next to the state's, which `set_state` leaves alone. `question`: a blocked card that waits for a person's
+# answer (questions.py), so the people it waits for can filter on it.
+FLAGS = {"question": "d876e3"}
 
 
 @dataclass
@@ -96,6 +99,7 @@ class Queue:
     def merge_pr(self, repo: str, head: str, sha: str) -> None: ...
     def ensure_labels(self, repo: str) -> None: ...
     def edit_body(self, repo: str, number: int, body: str) -> None: ...
+    def set_flag(self, repo: str, number: int, flag: str, on: bool) -> None: """Add or remove `fm:<flag>` (FLAGS), a label next to the state's."""
     def close_issue(self, repo: str, number: int) -> None: ...
     def pr_info(self, repo: str, number: int) -> dict: return {}
 
@@ -760,8 +764,31 @@ class GitHubQueue(Queue):
                 raise
 
     def ensure_labels(self, repo):
-        for s, color in LABEL_COLORS.items():
+        for s, color in {**LABEL_COLORS, **FLAGS}.items():
             self._gh("label", "create", f"fm:{s}", "-R", repo, "--color", color, "--force")
+
+    def set_flag(self, repo, number, flag, on):
+        label = f"fm:{flag}"
+        if (label in self.get(repo, number).labels) == bool(on):
+            return
+        path = f"repos/{repo}/issues/{int(number)}"
+        try:
+            if on:
+                try:
+                    self._api("POST", f"{path}/labels", {"labels": [label]})
+                except QueueError as e:
+                    if "not found" not in str(e).lower():
+                        raise
+                    self._gh("label", "create", label, "-R", repo, "--color", FLAGS.get(flag, "cccccc"), "--force")
+                    self._api("POST", f"{path}/labels", {"labels": [label]})
+            else:
+                try:
+                    self._api("DELETE", f"{path}/labels/{quote(label, safe='')}")
+                except QueueError as e:
+                    if "http 404" not in str(e).lower() and "does not exist" not in str(e).lower():
+                        raise
+        finally:
+            self._forget(path)
 
 
 class FileQueue(Queue):
@@ -814,6 +841,12 @@ class FileQueue(Queue):
 
     def comments(self, repo, number) -> list[str]:
         return read_json(self._dir(repo) / f"{number}.comments.json", []) or []
+
+    def set_flag(self, repo, number, flag, on):
+        with file_lock(self._dir(repo) / ".lock"):
+            i = self.get(repo, number)
+            i.labels = [l for l in i.labels if l != f"fm:{flag}"] + ([f"fm:{flag}"] if on else [])
+            self._save(i)
 
     def edit_body(self, repo, number, body):
         with file_lock(self._dir(repo) / ".lock"):

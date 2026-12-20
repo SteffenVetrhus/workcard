@@ -15,6 +15,11 @@ You are working on one quantified task. The task card below is your contract.
 6. Finish with `work done --summary "<one paragraph: what changed and why>"`.
 7. Do not commit, push, open PRs or edit GitHub issues. The worker commits your working tree as it
    stands and runs the checks again itself; files you leave edited are what gets tested.
+8. If the goal depends on a decision that is not yours to make (a business rule, an ambiguous
+   requirement), do not guess. Run `work ask "<question>" --context "<where it came up, and what each
+   reading means>" --option "<one answer>" --option "<another>"` and end your session. Ask before you
+   build on the open decision: nothing you wrote is verified, and the next agent starts again with
+   the answer.
 
 ## Outside a Workcard run
 You are inside a Workcard run when the environment variable `WORKCARD_RUN_DIR` is set (`WORKCARD_CARD`

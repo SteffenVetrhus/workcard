@@ -4,7 +4,7 @@ team.toml:
     [notify]
     discord_webhook_env = "FOREMAN_DISCORD_WEBHOOK"   # NAME of the env var holding the webhook URL
     digest_at = "09:00"                               # optional daily summary (worker's local time)
-    events = ["blocked", "review", "approval", "backstop", "cap", "milestone", "quality", "digest"]   # optional filter
+    events = ["blocked", "question", "review", "approval", "backstop", "cap", "milestone", "quality", "digest"]   # optional filter
     discord_users = { alice = "123456789012345678" }   # optional: GitHub login -> Discord user id (ids only)
     stalled_after_minutes = 45                        # optional: one `stalled` message when no card can move that long
     worker_silent_minutes = 30                        # one `stalled` message when another machine's worker stops
@@ -37,13 +37,13 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from . import director, limits, state, studio
+from . import director, limits, questions, state, studio
 from .adapters.base import redact, secret_names
 from .forecast import _card
 from .util import now, parse_iso, read_json, write_json
 
 ALL_EVENTS = ("blocked", "review", "approval", "backstop", "cap", "milestone", "mandate", "build", "quality", "digest",
-              "owner", "stalled")
+              "owner", "stalled", "question")
 MAX_PER_SCAN = 10
 WARN_AT = 0.8
 STALL_OPEN = ("ready", "blocked", "verified", "review", "accepted")   # open and not finished: work that should move
@@ -472,7 +472,13 @@ class Notifier:
                 continue
             if i.state == "blocked":
                 run = latest.get(i.key, {}).get("run_id", "")
-                out.append(("blocked", f"blocked:{i.key}:{run}", f"🛑 **Blocked** {i.key} {i.title} {self._link(i.key)}"))
+                asked = questions.open_question(self.control.task(i.key))
+                if asked:                             # it waits for an answer, not for a fix (questions.py)
+                    out.append(("question", f"question:{i.key}:{asked.get('run_id') or run}",
+                                f"❓ **Question** {i.key} {i.title}: {' '.join(asked['question'].split())[:300]} "
+                                f"(`work answer {i.key}`) {self._link(i.key)}"))
+                else:
+                    out.append(("blocked", f"blocked:{i.key}:{run}", f"🛑 **Blocked** {i.key} {i.title} {self._link(i.key)}"))
             if i.state == "verified" and i.key not in waits:     # one with a correction lands with it or waits on it
                 task = self.control.task(i.key)
                 sha = (task.get("verified") or {}).get("sha")

@@ -937,6 +937,8 @@ def cmd_lifecycle(a):
         with slow_step(_say, "updating the GitHub issue..."):
             queue.set_state(repo, n, "cancelled" if a.cmd == "cancel" else "ready")
         if a.cmd == "retry":
+            from . import actions
+            actions.clear_question_flag(queue, control, f"{repo}#{n}")     # a retry leaves an open question behind
             from .approval import not_approved_note
             msg += not_approved_note(control, queue, a.key)
     _answer(cfg, msg, f"work why {n} (where it stands)" if ok and a.cmd == "retry" else None)
@@ -2038,6 +2040,24 @@ def cmd_done(a):
     _runtool(runtools.done, a.summary)
 
 
+def cmd_ask(a):
+    """work ask: the build agent ends its run on a question only a person can answer (questions.py)."""
+    from . import runtools
+    _runtool(lambda: runtools.ask(a.question, a.context or "", a.option or []))
+
+
+def cmd_answer(a):
+    """work answer <card> ["<answer>"] [--option N]: a person answers the question a card stopped on."""
+    from . import actions
+    from .util import slow_step
+    cfg, queue, control = _ctx()
+    repo, n = _key(a.key)
+    with slow_step(_say, "updating the GitHub issue..."):
+        ok, msg = actions.answer(cfg, queue, control, f"{repo}#{n}", a.text, a.option)
+    _answer(cfg, msg, f"work why {n} (where it stands)" if ok else None)
+    raise SystemExit(0 if ok else 1)
+
+
 def cmd_hook(a):
     from .hooks import handle
     out, err, code = handle(a.vendor, a.event, sys.stdin.read())
@@ -2076,12 +2096,12 @@ def cmd_splash(p: argparse.ArgumentParser) -> None:
 
 COMMAND_GROUPS = (
     ("everyday", ("status", "board", "studio", "why", "tree", "dashboard", "events", "limits", "locks", "whoami")),
-    ("cards", ("task", "plan", "approve", "recipe", "mandate", "retry", "pin", "cancel", "land", "mark-done", "release", "lock", "unlock",
+    ("cards", ("task", "plan", "approve", "recipe", "mandate", "retry", "answer", "pin", "cancel", "land", "mark-done", "release", "lock", "unlock",
                "rule", "feedback", "handoff", "stats", "baselines")),
     ("reviews", ("accept", "review", "review-again", "correct")),
     ("this machine", ("pause", "resume", "worker", "update", "doctor", "gc")),
     ("setup", ("setup", "init", "team", "labels", "integrate", "notify", "demo", "unity")),
-    ("used by agents and tools", ("budget", "checkpoint", "note", "done", "verdict", "triage", "director", "measure",
+    ("used by agents and tools", ("budget", "checkpoint", "note", "done", "ask", "verdict", "triage", "director", "measure",
                                   "hook", "mcp")),
 )
 
@@ -2225,6 +2245,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("retry", help="send a blocked card back to ready (a new generation will run it)")
     s.add_argument("key", help="the card: `owner/repo#n`, or `n` or `#n` when one code repo is configured")
     s.set_defaults(fn=cmd_lifecycle)
+    s = sub.add_parser("answer", help="answer the question a card stopped on; the card is ready again with the answer in its brief")
+    s.add_argument("key", help="the card: `owner/repo#n`, or `n` or `#n` when one code repo is configured")
+    s.add_argument("text", nargs="?", help="the answer. With --option: a remark added to the chosen option")
+    s.add_argument("--option", type=int, metavar="N", help="choose the question's option number N")
+    s.set_defaults(fn=cmd_answer)
     s = sub.add_parser("baselines", help="known check failures recorded by baseline runs")
     s.set_defaults(fn=cmd_baselines)
 
@@ -2551,6 +2576,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("done", help="[agent] declare the card finished")
     s.add_argument("--summary", required=True, help="one paragraph: what changed and why")
     s.set_defaults(fn=cmd_done)
+    s = sub.add_parser("ask", help="[agent] end the run on a question only a person can answer; nothing is verified and the card waits")
+    s.add_argument("question", help="the question, as one sentence a person can answer")
+    s.add_argument("--context", help="where it came up and what you found: files, and what each reading would mean")
+    s.add_argument("--option", action="append", metavar="TEXT", help="one possible answer; repeat for each (at most 6)")
+    s.set_defaults(fn=cmd_ask)
 
     s = sub.add_parser("measure", help="measure an image for an art review (needs workcard[art]); prints JSON")
     s.add_argument("metric", type=lambda t: t.replace("-", "_"),
@@ -2571,7 +2601,7 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-KEY_COMMANDS = {"accept": "key", "cancel": "key", "land": "key", "retry": "key", "review": "key", "review-again": "key", "release": "key",
+KEY_COMMANDS = {"accept": "key", "cancel": "key", "land": "key", "retry": "key", "answer": "key", "review": "key", "review-again": "key", "release": "key",
                 "correct": "key", "why": "key", "pin": "key",
                 "plan": "target", "approve": "target", "tree": "target", "lint": "target"}
 

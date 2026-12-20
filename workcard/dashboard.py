@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from . import config, forecast, insights, mandate as mandate_mod, money, state as task_state, studio
+from . import config, forecast, insights, mandate as mandate_mod, money, questions, state as task_state, studio
 from .adapters.base import redact, secret_names
 from .control import key_path
 from .planner import _index
@@ -662,7 +662,7 @@ def build_state(cfg, queue, control, repo: str | None = None, root: int | None =
 
     # -- needs you
     needs = {"blocked": [], "backstop": [], "review_count": 0, "awaiting_approval": [], "near_cap": [], "alerts": [],
-             "waiting_on_correction": []}
+             "waiting_on_correction": [], "questions": []}
     needs["alerts"] += disk_alerts
     team_pause = control.team_paused() if hasattr(control, "team_paused") else None
     if team_pause:
@@ -672,7 +672,11 @@ def build_state(cfg, queue, control, repo: str | None = None, root: int | None =
     for i in issues:
         if i.closed:
             continue
-        if i.state == "blocked":
+        asked = questions.open_question(recs.get(i.key)) if i.state == "blocked" else None
+        if asked:                                    # waits for an answer, not for a fix (questions.py)
+            needs["questions"].append({"key": i.key, "title": i.title, "question": asked["question"],
+                                       "options": asked.get("options") or [], "context": asked.get("context") or ""})
+        elif i.state == "blocked":
             res = latest.get(i.key, {})
             failing = next((a["cmd"] for a in res.get("acceptance", []) if not a.get("ok")), None)
             needs["blocked"].append({"key": i.key, "title": i.title, "failing_cmd": failing})

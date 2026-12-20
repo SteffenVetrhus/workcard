@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .. import names
 from ..names import NOTE_PREFIXES
-from .. import affected, approval, artifacts, config, limits, mandate, metrics, money, risk, standing, state, studio, unitycache, verify
+from .. import affected, approval, artifacts, config, limits, mandate, metrics, money, questions, risk, standing, state, studio, unitycache, verify
 from .. import suspect, vendorhold
 from .. import testscope
 from ..adapters import RunContext
@@ -97,7 +97,10 @@ class RunsMixin:
             run_dir = wt / ".foreman"
             meta = {"key": issue.key, "title": issue.title, "run_id": r.run_id, "vendor": r.vendor,
                     "host": self.cfg.host, "branch": branch, "generation": r.generation, "base_sha": base_sha,
-                    "code_repo": card.repo or issue.repo, "started_at": iso()}
+                    "code_repo": card.repo or issue.repo, "started_at": iso(),
+                    # what `work ask` goes by (questions.py): how many questions this card has stopped on, of how many
+                    "questions_asked": len(self.control.task(issue.key).get("questions") or []),
+                    "max_questions": questions.max_questions(self.cfg)}
             led = Ledger.create(run_dir, self.effective_card(card), meta, measures=self._measures(r.vendor, r))
             r.run_dir = run_dir
             r.card_env = {"CARD": issue.key, "NUMBER": issue.number, "REPO": meta["code_repo"], "BRANCH": branch,
@@ -290,6 +293,25 @@ class RunsMixin:
         if guidance:
             lines += ["", "## Your team lead's guidance for this attempt", guidance]
         return "\n".join(lines)
+
+    def _asked(self, issue, card, r, run_dir) -> dict | None:
+        """The question a build agent ended its run with (`work ask`), or None. A link in the file's place is not
+        read, and a question past `[cards] max_questions` is not acted on: the run is then verified like any other,
+        so an agent cannot keep a card waiting by writing the file itself."""
+        if card.type != "agent":
+            return None
+        path = Path(run_dir) / questions.FILE
+        if _is_link(path) or not path.is_file():
+            return None
+        asked = questions.normalize(read_json(path, None))
+        if asked is None:
+            return None
+        before, limit = len(self.control.task(issue.key).get("questions") or []), questions.max_questions(self.cfg)
+        if before >= limit:
+            self.log(f"{issue.key}: the agent asked a question, but the card has stopped on {before} already "
+                     f"([cards] max_questions = {limit}); verifying what it left")
+            return None
+        return asked
 
     def _integration_checks(self, wt: Path, r: Running) -> list[dict]:
         """Synthetic failed checks for an integrator: a pin that never got merged, or conflict markers left in."""
@@ -819,6 +841,7 @@ class RunsMixin:
             raise LeaseLost()
         run_dir = led.dir
         code_repo = card.repo or issue.repo
+        asked = self._asked(issue, card, r, run_dir)       # the agent stopped on a question: nothing is verified
         if not job:
             # An agent card's checks publish what they leave in the run's artifacts folder (issue 2). Whatever is there
             # now is the agent's own session's or the pre-flight's, and must not stand in for the commit made below.
@@ -830,7 +853,7 @@ class RunsMixin:
         # generated outputs are rebuilt before the commit, so the tested commit contains them and a check
         # that regenerates them leaves the worktree unchanged (instead of invalidating the evidence)
         touched = [*card.scope.paths, *self._touched(wt, base_sha)]
-        gen_steps = self._resolve(self.generate_steps(card, touched))[0] if not (job and not job.ok) else []
+        gen_steps = self._resolve(self.generate_steps(card, touched))[0] if not (job and not job.ok) and not asked else []
         gate = self._check_gate(r.procs, before_unity=lambda: self._prepare_library(card, r, wt))
         generated = verify.run_stages(gen_steps, wt, self.scrubbed_env(r), {}, self.redact, scope=r.procs, gate=gate)
         if r.lost:
@@ -842,7 +865,7 @@ class RunsMixin:
         # An integrator or correction card merges upstream commits into the worktree before the agent starts, and what they
         # bring is the card's work, not tool churn (2026-11-08: #706 lost #676's QuestContentModels.cs to this, and its
         # `dotnet test server` then failed with 'QuestObjectiveKinds does not contain Collect').
-        dropped = [] if integrates_upstream(card, r) else self._drop_churn(wt, base_sha, card, led, gen_steps)
+        dropped = [] if integrates_upstream(card, r) or asked else self._drop_churn(wt, base_sha, card, led, gen_steps)
         if dropped:
             self.log(f"{issue.key}: reverted {len(dropped)} out-of-scope file(s) the agent never edited: {', '.join(dropped[:5])}"
                      + (" ..." if len(dropped) > 5 else ""))
@@ -869,7 +892,7 @@ class RunsMixin:
                      for a, ran in zip(check_cmds, run_cmds)}
         checked = verify.run_stages(run_cmds, wt, self.scrubbed_env(r, tested_sha),
                                     {k: v for k, v in baselines.items() if v}, self.redact,
-                                    skip_all=bool(job and not job.ok) or gen_failed,
+                                    skip_all=bool(job and not job.ok) or gen_failed or bool(asked),
                                     scope=r.procs, gate=gate, rerun_failed=self.rerun_failed)
         decided = {d["cmd"]: d for d in narrowing if d["narrowed"]}
         for a, ran, st in zip(check_cmds, run_cmds, checked):
@@ -890,8 +913,8 @@ class RunsMixin:
                                                        ignore=[a.report for a in check_cmds if a.report])
         checks_ok = all(st["status"] in verify.GOOD for st in stages) and (job.ok if job else True) \
             and not binary and all(c["ok"] for c in checks)
-        ok = checks_ok and valid
-        if card.baseline and valid and not has_commits:   # only a clean run on the base itself defines known failures
+        ok = checks_ok and valid and not asked
+        if card.baseline and valid and not has_commits and not asked:   # only a clean run on the base itself defines known failures
             r.extra.update(verify.baseline_records(code_repo, stages, tested_sha, verify.environment(self.cfg)))
         if values or checks:
             series = metrics.safe_series(card.series or issue.key.replace("/", "__").replace("#", "-"))
@@ -903,8 +926,10 @@ class RunsMixin:
             push = self._git(wt, "push", "-q", "origin", f"{tested_sha}:refs/heads/{branch}", check=False)
             if push.returncode != 0:
                 push_error = self.redact(tail(push.stderr, 10))
-        no_change = card.type == "agent" and not has_commits and not card.baseline
-        if card.baseline:
+        no_change = card.type == "agent" and not has_commits and not card.baseline and not asked
+        if asked:
+            new_state = "blocked"                      # on the question: nothing was checked, nothing failed
+        elif card.baseline:
             new_state = "done" if valid and not has_commits else "blocked"
         elif not ok or push_error or no_change:
             new_state = "blocked"                      # a code task with nothing to review never counts as delivered
@@ -967,8 +992,20 @@ class RunsMixin:
                 + " (fix the agent setup, then work retry)") if ex else                 "no changes: nothing to review (cancel it, or fix the card and work retry)"
         failing = [st for st in stages if st["status"] not in verify.GOOD and st["status"] != "unrun"]
         checks_passed = bool(stages) and all(st["status"] in verify.GOOD for st in stages)
-        tooling = None if scope_missed else self._tooling_cause(card, r, run_dir, new_state, has_commits, no_change,
-                                                                checks_passed)
+        tooling = None if scope_missed or asked else self._tooling_cause(card, r, run_dir, new_state, has_commits,
+                                                                         no_change, checks_passed)
+        if asked:
+            # The work so far is kept for reference, unverified, the way a tooling block keeps its own. The next
+            # generation starts from the base: a later run never gets an earlier one's worktree.
+            kept = None
+            if has_commits and publish != "none":
+                push = self._git(wt, "push", "-q", "origin", f"{tested_sha}:refs/heads/{branch}", check=False)
+                kept = branch if push.returncode == 0 else None
+            asked = questions.entry(asked, r.generation, r.run_id, kept)
+            earlier = [q for q in self.control.task(issue.key).get("questions") or [] if isinstance(q, dict)]
+            fields["questions"] = earlier + [asked]
+            fields["blocked_reason"] = questions.reason(asked)
+            result["question"] = asked
         if tooling:
             fields["tooling"] = result["tooling"] = tooling
             fields["blocked_reason"] = tooling["reason"]
@@ -980,7 +1017,7 @@ class RunsMixin:
         by_checks = new_state == "blocked" and bool(failing) and not no_change and not push_error and not tooling
         fields["failed_checks"] = [st["cmd"] for st in failing] if by_checks else None
         fields["flaky"] = result["flaky"] or None            # control.submit adds them to flakes/<repo>.json
-        if new_state == "blocked":
+        if new_state == "blocked" and not asked:        # a question is no failure: nothing repeats, nothing is corrected
             fields["failure"] = {
                 "generation": r.generation, "run_id": r.run_id, "at": iso(), "vendor": r.vendor, "host": self.cfg.host,
                 "tested_sha": tested_sha, "reason": fields.get("blocked_reason") or push_error or None,
@@ -1034,6 +1071,11 @@ class RunsMixin:
             self._comment(issue.repo, issue.number, "Notes from the agent:\n\n" + notes)
         self.queue.set_state(issue.repo, issue.number, new_state)
         r.final_state = new_state
+        if asked:
+            try:
+                self.queue.set_flag(issue.repo, issue.number, "question", True)
+            except Exception as e:                   # a label for people to filter on; the record is what counts
+                self.log(self.redact(f"{issue.key}: could not label the question: {type(e).__name__}: {e}"))
         self._refresh_library(card, r, wt, stages, {a.cmd for a in [*gen_steps, *check_cmds] if a.unity})
         self.log(f"finished {issue.key} g{r.generation}: {'PASS' if ok else 'FAIL'} -> {new_state} "
                  f"({format_summary(summary, money.billing(self.cfg, r.vendor))})")
@@ -1042,7 +1084,7 @@ class RunsMixin:
         # like any other block, so the lead or the director decides instead of the card waiting for a person.
         spent = bool(tooling) and state.tooling_retries_spent(self.control.task(issue.key), config.tooling_retries(self.cfg))
         if new_state == "blocked" and team and team.lead and card.type == "agent" and not r.lost and (not tooling or spent) \
-                and not stopped and studio.studio(self.cfg).get("triage", True):
+                and not stopped and not asked and studio.studio(self.cfg).get("triage", True):
             try:
                 with self._reviewing(issue.key, "lead triage", self._acting_lead(team)[0] or team.lead):
                     self._lead_triage(issue, card, team, wt, result)

@@ -390,6 +390,10 @@ things are added from the code repo, read at the commit the run starts from:
 [Standing rules](coordinate-parallel-work.md#hold-every-card-to-a-decision) that reach the card are
 added too.
 
+The protocol tells the agent not to guess at a decision that is not its own: it runs `work ask`, the
+run ends without anything being verified, and the card waits for your answer. See
+[Answer a question from an agent](answer-a-question.md).
+
 ## See also
 
 - [Card reference](../reference/card.md)

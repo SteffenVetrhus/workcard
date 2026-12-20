@@ -380,10 +380,13 @@ def repeat_note(rec: dict) -> str:
 
 def attempts(rec: dict | None) -> int:
     """Runs that count toward a mandate's `max_attempts`: every generation except those blocked for tooling (a refused
-    command, a crashed worker step), which say nothing about the card."""
+    command, a crashed worker step), which say nothing about the card, and those that stopped on a question
+    (questions.py), which failed at nothing."""
     rec = rec or {}
     gen = int(rec.get("generation") or 0)
-    return max(0, gen - len([g for g in rec.get("tooling_generations") or [] if g <= gen]))
+    free = set(rec.get("tooling_generations") or []) | {q.get("generation") for q in rec.get("questions") or []
+                                                         if isinstance(q, dict)}
+    return max(0, gen - len([g for g in free if isinstance(g, int) and g <= gen]))
 
 
 def resolve_sha(verified: str | None, given: str | None) -> str | None:

@@ -39,6 +39,7 @@ Where a tool takes `repo`, it may be left out when one code repo is configured.
 | [`foreman_checkpoint`](#foreman_checkpoint) | [inside a run] Record progress so any agent can resume. |
 | [`foreman_note`](#foreman_note) | [inside a run] Record out-of-scope findings for the issue instead of acting on them. |
 | [`foreman_done`](#foreman_done) | [inside a run] Declare the task finished; the worker verifies acceptance. |
+| [`foreman_ask`](#foreman_ask) | [inside a run] End the run on a question only a person can answer (a business rule, an ambiguous requirement) instead of guessing. |
 
 ### `foreman_status`
 
@@ -219,6 +220,16 @@ No parameters.
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `summary` | string | yes |  |
+
+### `foreman_ask`
+
+[inside a run] End the run on a question only a person can answer (a business rule, an ambiguous requirement) instead of guessing. Nothing you wrote is verified and the card waits for the answer; end your session after calling it.
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `question` | string | yes |  |
+| `context` | string |  |  |
+| `options` | list of strings |  |  |
 
 <!-- END GENERATED -->
 

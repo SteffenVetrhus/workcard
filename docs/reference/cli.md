@@ -65,6 +65,7 @@ These go before the command: `work --plain status`.
 | [`work recipe`](#work-recipe) | Repeatable work (quest, creature, zone, nightly build) as card trees |
 | [`work mandate`](#work-mandate) | Approve a whole milestone once, with limits (approve \| show \| revoke \| add-vendor \| remove-vendor) |
 | [`work retry`](#work-retry) | Send a blocked card back to ready (a new generation will run it) |
+| [`work answer`](#work-answer) | Answer the question a card stopped on; the card is ready again with the answer in its brief |
 | [`work pin`](#work-pin) | Run a card only on these machines, without editing its text (its approval stands) |
 | [`work cancel`](#work-cancel) | Cancel a card (it never satisfies a dependency; its holds are released) |
 | [`work land`](#work-land) | Mark a card merged because a reviewed PR landed its work on the base branch |
@@ -99,6 +100,7 @@ These go before the command: `work --plain status`.
 | [`work checkpoint`](#work-checkpoint) | [agent] record progress for handoff/resume |
 | [`work note`](#work-note) | [agent] record out-of-scope findings for the issue |
 | [`work done`](#work-done) | [agent] declare the card finished |
+| [`work ask`](#work-ask) | [agent] end the run on a question only a person can answer; nothing is verified and the card waits |
 | [`work verdict`](#work-verdict) | [team lead] judge the change under review: pass, pass-with-followup or defect |
 | [`work triage`](#work-triage) | [team lead] diagnose a blocked card: retry, split, escalate or amend the card |
 | [`work director`](#work-director) | [automatic director] decide a card on the director's desk: amend the card, retry it, send a review again, file a narrow correction, release its prerequisite, supersede it, or hand it to the director |
@@ -370,6 +372,18 @@ Send a blocked card back to ready (a new generation will run it).
 | Argument | Default | What it does |
 |---|---|---|
 | `key` | required | The card: `owner/repo#n`, or `n` or `#n` when one code repo is configured |
+
+### `work answer`
+
+Answer the question a card stopped on; the card is ready again with the answer in its brief.
+
+`work answer [--option <n>] <key> [<text>]`
+
+| Argument | Default | What it does |
+|---|---|---|
+| `key` | required | The card: `owner/repo#n`, or `n` or `#n` when one code repo is configured |
+| `text` |  | The answer. With --option: a remark added to the chosen option |
+| `--option` |  | Choose the question's option number N |
 
 ### `work pin`
 
@@ -849,6 +863,18 @@ Run Unity tests on a checkout; exit 1 on any failure (used by recipe checks).
 | Argument | Default | What it does |
 |---|---|---|
 | `--summary` | required | One paragraph: what changed and why |
+
+### `work ask`
+
+[agent] end the run on a question only a person can answer; nothing is verified and the card waits.
+
+`work ask [--context <context>] [--option <text>] <question>`
+
+| Argument | Default | What it does |
+|---|---|---|
+| `question` | required | The question, as one sentence a person can answer |
+| `--context` |  | Where it came up and what you found: files, and what each reading would mean |
+| `--option` |  | One possible answer; repeat for each (at most 6) |
 
 ### `work verdict`
 

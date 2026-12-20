@@ -490,7 +490,7 @@ def scope_conflicts(card: "TaskCard") -> list[str]:
 #   # or a table: { cmd = "pytest", unless = ["-k", "--lf"] }
 # A rule refuses a check when one of its commands (split at && || ; |) starts with the rule's words and carries none of
 # its `unless` options (default ["--filter"]). Cards the merge queue files for a red main are exempt.
-CARDS_KEYS = {"forbid_acceptance", "overlap_warn", "max_correction_depth"}
+CARDS_KEYS = {"forbid_acceptance", "overlap_warn", "max_correction_depth", "max_questions"}
 
 
 def cards_problems(raw) -> list[str]:
@@ -507,6 +507,10 @@ def cards_problems(raw) -> list[str]:
     if isinstance(depth, bool) or not isinstance(depth, int) or depth < 0:
         out.append("[cards] max_correction_depth must be a whole number of corrections, 0 or more (0: no correction is "
                    "filed automatically; every defect goes to the director's desk)")
+    asks = raw.get("max_questions", 3)
+    if isinstance(asks, bool) or not isinstance(asks, int) or asks < 0:
+        out.append("[cards] max_questions must be a whole number of questions, 0 or more (0: an agent cannot stop a "
+                   "card on a question)")
     rules = raw.get("forbid_acceptance", [])
     if not isinstance(rules, list):
         return out + ["[cards] forbid_acceptance must be a list of commands or {cmd, unless} tables"]

@@ -16,6 +16,11 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   The worker empties the folder before it verifies, so every file is of the tested commit. `[artifacts] max_mb` and
   `max_run_mb` limit what a run publishes, and `[artifacts] keep_days` removes the stored files of finished cards
   (also `work gc`). See "Publish what a check produces" in "Write a card". (#2)
+- `work ask`: a build agent ends its run on a question only a person can answer, instead of guessing. Nothing is
+  verified, the card is blocked on the question (label `fm:question`, notice `question`), and nobody but a person
+  answers: `work answer <card> --option N` or `work answer <card> "<answer>"` puts the question and the answer into
+  the card's notes and sends it back to ready. `[cards] max_questions` (default 3) limits the questions per card.
+  MCP tool `foreman_ask`. See "Answer a question from an agent". (#5)
 
 ### Changed
 - A code repo's own files for Workcard live in `.workcard/`: `recipes/*.yml`, `director.md`, and for the Unity package

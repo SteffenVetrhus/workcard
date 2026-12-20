@@ -74,6 +74,10 @@ class AcceptanceMixin:
                                               f"{'; '.join(rec['risk']['reasons'])[:300]}). Merging stays with you.")
 
     def _report(self, issue, card, result, for_pr: bool) -> str:
+        if result.get("question") and not for_pr:
+            from .. import questions
+            asked = len(self.control.task(issue.key).get("questions") or []) or 1
+            return questions.comment(issue.key, result["question"], asked, questions.max_questions(self.cfg))
         icon = {"verified": "✅ verified", "done": "✅ done", "blocked": "❌ blocked"}.get(result["state"], result["state"])
         lines = [f"### Workcard run `{result['run_id']}` (generation {result['generation']}): {icon}",
                  f"Host `{result['host']}` · vendor `{result['vendor']}` · size {result['size']} · "

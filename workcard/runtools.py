@@ -73,11 +73,11 @@ def person_hint(marker: str) -> str:
 # judging session's own record (verdict, triage, director), the vendor hook, and the commands cards use as checks
 # (`work unity test`, `work measure`). `mcp` starts the server; its tools make the same distinction (IN_RUN_TOOLS).
 # Every other command acts as a person (approve, accept, task new, team set, update, ...) and is refused there.
-IN_RUN_COMMANDS = ("budget", "checkpoint", "note", "done", "verdict", "triage", "director", "hook", "measure", "mcp")
+IN_RUN_COMMANDS = ("budget", "checkpoint", "note", "done", "ask", "verdict", "triage", "director", "hook", "measure", "mcp")
 IN_RUN_SUBCOMMANDS = (("unity", "test"),)
 # What an agent's allow rules name: the commands above that an agent types itself (adapters/claude.py).
-AGENT_COMMANDS = ("budget", "checkpoint", "note", "done", "verdict", "triage", "director", "measure")
-IN_RUN_TOOLS = ("foreman_budget", "foreman_checkpoint", "foreman_note", "foreman_done", "foreman_verdict")
+AGENT_COMMANDS = ("budget", "checkpoint", "note", "done", "ask", "verdict", "triage", "director", "measure")
+IN_RUN_TOOLS = ("foreman_budget", "foreman_checkpoint", "foreman_note", "foreman_done", "foreman_ask", "foreman_verdict")
 
 
 def person_refusal(what: str, allowed: bool, cwd: Path | None = None, instead: tuple = ()) -> str | None:
@@ -221,6 +221,33 @@ def director(action: str, note: str, cwd=None, amend: dict | None = None, role: 
     write_json(led.dir / "director.json", {**decision, "at": iso()})
     led.record("fm", tool="director")
     return f"director decision recorded: {action}"
+
+
+def ask(question: str, context: str = "", options: list | None = None, cwd=None) -> str:
+    """End a build run on a question only a person can answer (questions.py). The worker then verifies nothing and
+    the card waits; the next run gets the question and the answer in its brief."""
+    from . import questions
+    led = ledger(cwd)
+    meta = led.meta
+    if meta.get("role"):
+        raise NotInRun("refused: `work ask` is for the agent that builds a card. A review, triage or director session "
+                       "records its own decision (work verdict, work triage, work director)")
+    asked, limit = int(meta.get("questions_asked") or 0), meta.get("max_questions")
+    limit = questions.MAX_DEFAULT if limit is None else int(limit)
+    if asked >= limit:
+        raise NotInRun(f"refused: this card has already stopped on {asked} question(s), and [cards] max_questions is "
+                       f"{limit}. Decide with what the card and the earlier answers say, record what stays open with "
+                       "`work checkpoint`, and finish with `work done`")
+    q = questions.normalize({"question": question, "context": context, "options": list(options or [])})
+    if q is None:
+        raise NotInRun("refused: `work ask` needs the question, as one sentence a person can answer")
+    path = led.dir / questions.FILE
+    if path.is_symlink():                                # never written through a link left in its place
+        path.unlink()
+    write_json(path, {**q, "at": iso()})
+    led.record("fm", tool="ask")
+    return ("question recorded. End your session now: the worker verifies nothing you wrote, and the card waits for a "
+            "person's answer. Do not also run `work done`.")
 
 
 def done(summary: str, cwd=None) -> str:
