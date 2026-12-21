@@ -386,8 +386,8 @@ Answer the question a card stopped on; the card is ready again with the answer i
 | Argument | Default | What it does |
 |---|---|---|
 | `key` | required | The card: `owner/repo#n`, or `n` or `#n` when one code repo is configured |
-| `text` |  | The answer. With --option: a remark added to the chosen option |
-| `--option` |  | Choose the question's option number N |
+| `text` |  | The answer in your own words |
+| `--option` |  | Choose the question's option number N; text after the number is added to it as a remark |
 
 ### `work pin`
 

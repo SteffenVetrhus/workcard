@@ -298,6 +298,10 @@ def test_work_answer_on_the_command_line(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as stop:
         cli.cmd_answer(parse("answer", K, "--option", "1", "Round down to whole cents."))
     assert stop.value.code == 0 and "answered and back to ready" in capsys.readouterr().out
+    # the text may also stand before the option, and the number must be one
+    assert parse("answer", K, "Round down.", "--option", "1").text == "Round down." and parse("answer", K, "After").option is None
+    with pytest.raises(SystemExit, match="takes the number of one of the question's options, not 'two'"):
+        cli.cmd_answer(parse("answer", K, "--option", "two"))
     rec = state.read(ctl.root, K)
     assert rec["state"] == "ready" and rec["questions"][0]["answer"] == "Before: the fee is never discounted\n\nRound down to whole cents."
     issue = q.get("acme/app", n)

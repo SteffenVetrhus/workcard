@@ -2078,10 +2078,19 @@ def cmd_answer(a):
     """work answer <card> ["<answer>"] [--option N]: a person answers the question a card stopped on."""
     from . import actions
     from .util import slow_step
+    option, text = None, a.text
+    if a.option:
+        # `--option 2 "a remark"`: the remark is taken with the option. Before Python 3.12 argparse gives a positional
+        # that follows an option to nobody ("unrecognized arguments"), so the answer's text may stand in either place.
+        try:
+            option = int(a.option[0])
+        except ValueError:
+            raise SystemExit(f"--option takes the number of one of the question's options, not {a.option[0]!r}")
+        text = " ".join(x for x in (text, " ".join(a.option[1:])) if x) or None
     cfg, queue, control = _ctx()
     repo, n = _key(a.key)
     with slow_step(_say, "updating the GitHub issue..."):
-        ok, msg = actions.answer(cfg, queue, control, f"{repo}#{n}", a.text, a.option)
+        ok, msg = actions.answer(cfg, queue, control, f"{repo}#{n}", text, option)
     _answer(cfg, msg, f"work why {n} (where it stands)" if ok else None)
     raise SystemExit(0 if ok else 1)
 
@@ -2278,8 +2287,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_lifecycle)
     s = sub.add_parser("answer", help="answer the question a card stopped on; the card is ready again with the answer in its brief")
     s.add_argument("key", help="the card: `owner/repo#n`, or `n` or `#n` when one code repo is configured")
-    s.add_argument("text", nargs="?", help="the answer. With --option: a remark added to the chosen option")
-    s.add_argument("--option", type=int, metavar="N", help="choose the question's option number N")
+    s.add_argument("text", nargs="?", help="the answer in your own words")
+    s.add_argument("--option", nargs="+", metavar=("N", "REMARK"),
+                   help="choose the question's option number N; text after the number is added to it as a remark")
     s.set_defaults(fn=cmd_answer)
     s = sub.add_parser("baselines", help="known check failures recorded by baseline runs")
     s.set_defaults(fn=cmd_baselines)
