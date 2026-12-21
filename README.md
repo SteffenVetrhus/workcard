@@ -1,5 +1,10 @@
 # Workcard
 
+[![CI](https://github.com/SteffenVetrhus/workcard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SteffenVetrhus/workcard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.11, 3.12 and 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](pyproject.toml)
+[![Windows, Linux and macOS](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](docs/tutorial/1-install.md)
+
 ![work status on a terminal](docs/images/console.png)
 
 Workcard is a command-line tool, `workcard` or `work` for short, that splits work into small, verifiable cards and runs them in parallel on
