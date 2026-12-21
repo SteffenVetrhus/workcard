@@ -46,7 +46,7 @@ Makefile wraps the commands on this page. `make help` lists the targets:
 
 CI (`.github/workflows/ci.yml`) runs the same targets. On a pull request it runs lint, the type check, the docs
 check, the fast suite on Linux (Python 3.11 and 3.13, the latter with coverage) and Windows (3.11), and the smoke
-test on Linux and Windows. Pushes to `main`, a weekly run and a manual run add macOS, Python 3.12 and the slow
+test on Linux and Windows. Pushes to `main` and a manual run add macOS, Python 3.12 and the slow
 suite. Run `make check` before you open a pull request.
 
 Type checking is a ratchet. `[[tool.mypy.overrides]]` in `pyproject.toml` lists the modules that still have type
