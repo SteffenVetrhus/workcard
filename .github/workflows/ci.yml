@@ -1,6 +1,7 @@
 # Pull requests run the checks that catch most breakage cheaply: Linux on the oldest and newest supported Python,
-# and Windows (where most workers run) on the oldest. main, the weekly run and a manual run add macOS, every
-# Python version and the slow multi-machine suite.
+# and Windows (where most workers run) on the oldest. main and a manual run add macOS, every Python version and the
+# slow multi-machine suite. Nothing runs on a timer: a run starts when someone pushes, opens a pull request or
+# starts one by hand (Actions tab, "Run workflow").
 # In a public repository the runners cost nothing, so every job runs by itself there. In a private copy the jobs run
 # only when started by hand (Actions tab); `make check` runs the same lint, type check, docs check and fast suite.
 name: CI
@@ -9,8 +10,6 @@ on:
   pull_request:
   push:
     branches: [main]
-  schedule:
-    - cron: "17 4 * * 1"          # Mondays 04:17 UTC: the full matrix, so a new runner image or dependency is caught
   workflow_dispatch:
 
 concurrency:
