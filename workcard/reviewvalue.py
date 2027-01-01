@@ -102,7 +102,7 @@ def lines(table: dict) -> list[str]:
 
 
 # -- a lead on trial ([teams.<id>] trial = true) ------------------------------------------------------------------------
-OUTCOMES = (("accepted", "you accepted"), ("corrected", "you accepted, and a correction followed"),
+OUTCOMES = (("accepted", "you accepted or merged"), ("corrected", "a correction followed"),
             ("defect", "a defect was found after the lead passed"), ("dropped", "cancelled, or built again"),
             ("waiting", "waits for you"))
 
@@ -117,8 +117,11 @@ def trial_value(tasks: list[dict]) -> dict:
             if any(r.get("sha") == sha and r.get("verdict") == "defect" and str(r.get("at") or "") >= str(e.get("at") or "")
                    for r in t.get("reviews") or []):
                 what = "defect"
-            elif (t.get("accepted") or {}).get("sha") == sha and t.get("state") in ("accepted", "merged", "done"):
-                what = "corrected" if t.get("key") in corrected else "accepted"
+            elif t.get("key") in corrected:
+                what = "corrected"
+            elif sha in ((t.get("accepted") or {}).get("sha"), (t.get("verified") or {}).get("sha")) \
+                    and t.get("state") in ("accepted", "merged", "done"):          # merged on GitHub without an accept counts
+                what = "accepted"
             elif t.get("state") == "verified" and (t.get("verified") or {}).get("sha") == sha:
                 what = "waiting"
             else:
