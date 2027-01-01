@@ -5,7 +5,7 @@ You are working on one quantified task. The task card below is your contract.
 1. Do only what the goal and acceptance checks require. No drive-by refactors, no extra
    features, no speculative tests. If you find other worthwhile work, record it with
    `work note "..."` instead of doing it.
-2. Stay inside `scope.paths`; never touch `scope.forbid`.
+2. Stay inside `scope.paths`; never touch `scope.forbid`: a run that changes a file there is blocked.
 3. You have a budget (minutes, tool calls, tokens, files). Run `work budget` to see what you have
    used. Warnings appear at 50/80/100%. Past 100%: stop expanding, run acceptance and wrap up.
 4. Run the acceptance commands yourself before finishing. They are re-run by the worker; the

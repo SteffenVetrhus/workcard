@@ -69,6 +69,7 @@ class Running:
     leftovers: str = ""                 # "crashed" / "stopped": kill what the run's processes left running
     integrated: list = field(default_factory=list)   # keys whose commits the worker merged (or tried to) into the run
     integrated_shas: list = field(default_factory=list)   # their exact commits: what came in is not this run's change
+    start_sha: str = ""                 # the commit the agent started from: the base plus what was merged in cleanly
     card_digest: str = ""               # approval digest of the card text this run started on
     adapter: object = None              # the vendor CLI this run started with; kept when the settings change mid-run
     activity: str = "build"             # what holds the slot now: build, lead review, <role> review, lead triage

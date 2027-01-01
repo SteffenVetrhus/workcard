@@ -173,8 +173,8 @@ the machine, then run `work retry`. See [Add an agent CLI](add-an-agent-cli.md).
 ### The same block twice
 
 A card that is blocked twice in a row for the same cause, while its approved text did not change, is
-stopped. The cause is the reason class (`no-changes`, `checks`, `binary`, `metrics`, `evidence` or
-`scope`) together with the failing commands.
+stopped. The cause is the reason class (`no-changes`, `checks`, `forbidden`, `binary`, `metrics`,
+`evidence` or `scope`) together with the failing commands.
 
 - No mandate retries it, no lead triages it and no worker claims it, whatever moves it back to
   ready.

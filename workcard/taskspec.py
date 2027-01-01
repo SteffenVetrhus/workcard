@@ -200,6 +200,7 @@ class TaskCard(BaseModel):
     skills: list[str] = Field(default_factory=list)   # repo skills for the agent (default: the team's)
     library_cache: str | bool | None = None   # Unity Library reuse (unitycache.py): a path, or false for a cold build
     preflight: bool | None = None         # run the checks on the base commit before the agent starts (default: team's)
+    prove_tests: bool | None = None       # run its tests against the code as it was before (default: team's; testproof.py)
     narrow_checks: bool | None = None     # run only the tests its changes reach (team [tests]; default: [tests] narrow)
     source: str | None = None             # the plain issue this card was planned from, owner/repo#n (sources.py)
 
@@ -481,8 +482,9 @@ def scope_conflicts(card: "TaskCard") -> list[str]:
         files, names = check_targets(cmd)
         for f in files:
             if card.scope.forbid and match_any(f, card.scope.forbid):
-                out.append(f"check `{cmd[:70]}` runs `{f}`, which scope.forbid forbids: the card cannot change the test "
-                           "it must make pass (if the test needs an update, let the scope include it)")
+                out.append(f"check `{cmd[:70]}` runs `{f}`, which scope.forbid forbids: the card must make it "
+                           "pass as it stands, and a run that changes it is blocked. Right for a test that must not "
+                           "change; if the test needs an update, take it out of scope.forbid")
             elif not whole and not match_any(f, card.scope.paths):
                 out.append(f"check `{cmd[:70]}` runs `{f}`, outside scope.paths: if the change needs that test updated, "
                            "no run can do it and every attempt blocks the same way; add it to scope.paths or drop the check")
@@ -490,7 +492,7 @@ def scope_conflicts(card: "TaskCard") -> list[str]:
             hit = [p for p in card.scope.forbid if re.search(rf"(^|/){re.escape(n)}\.[A-Za-z]+$", p.replace("\\", "/"))]
             if hit:
                 out.append(f"check `{cmd[:70]}` filters on `{n}`, whose file `{hit[0]}` scope.forbid forbids: the card "
-                           "cannot change the test it must make pass")
+                           "must make it pass as it stands, and a run that changes it is blocked")
     return out
 
 

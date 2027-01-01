@@ -170,6 +170,9 @@ class Ledger:
         if not reason:
             return []
         st["scope_warned"].append(rel)
+        if "FORBIDDEN" in reason:
+            return [f"[workcard] scope: `{rel}` {reason}. Revert it: a run that changes a forbidden file is blocked, whatever "
+                    f"its checks say. If the goal cannot be met without it, ask with `work ask`."]
         return [f"[workcard] scope: `{rel}` {reason}. Revert it unless it is strictly required "
                 f"for the acceptance checks, and explain why in `work checkpoint`."]
 

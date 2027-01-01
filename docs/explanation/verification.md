@@ -27,6 +27,7 @@ A card becomes verified only if all of this holds as well:
 - the run changed something. An agent run that leaves no change is blocked, never verified;
 - an agent run changed no file the team forbids, such as a scene or a texture, unless the card
   allows it in `allow_binary`;
+- an agent run changed no file its own card locks with `scope.forbid`;
 - every threshold in the card's `metrics` is met, and a metric the run did not report counts as
   missed;
 - the push of the tested commit succeeded.
@@ -155,6 +156,37 @@ Pre-flight proves less than a real run, on purpose:
 Corrections, integrators, baseline cards and jobs never pre-flight. A card whose purpose is to fix a
 red base sets `preflight: false`.
 
+## Do the new tests fail without the change
+
+The agent that writes the code writes its tests too, in the same session. A test that passes
+whatever the code does would verify the card. With `[defaults] prove_tests = true` in `team.toml`, or
+`prove_tests: true` on a card, the worker looks at that once the commit is verified:
+
+1. it keeps the tests the card added or changed, and puts every other file the card changed back to
+   the commit the agent started from;
+2. it runs the card's test checks again, and stops at the first that fails;
+3. it puts the worktree back to the tested commit.
+
+| Result | Meaning | What follows |
+|---|---|---|
+| `fails` | A check failed. The tests notice that the change is missing. | The failing tests are named. When the runner named none, the old code may simply not build with the new tests, and the reviewers are told that this proves little. |
+| `passes` | Every test check still passed. | The change is at least medium risk, and the reviewers are asked why. |
+| `unclear` | A check timed out or ran no tests, or the second run could not be made. | The reviewers are told. |
+| `skipped` | The card changed only tests, or no check runs tests without the Unity slot. | Nothing. |
+
+It never blocks a card, because `passes` can be right: tests written around a refactoring pass before
+and after it. The result is in the run comment, in `work why`, in `evidence.json` and in the brief of
+the lead and of every reviewer. Integrators, baseline runs and jobs are left out.
+
+> **Weakness.** One failing test is enough for `fails`. When a check declares a report, the new tests
+> that passed on the old code are named beside it; without a report they are not. And a test that
+> fails without the change can still check the wrong thing.
+
+The second run costs about as much time as the card's test checks. Each check gets three times what
+it took on the verified commit, at least a minute and never more than its own timeout. Which files are
+tests goes by folder and file name; `[defaults] test_files` sets your own globs. Tests that live in the
+same file as the code are not seen.
+
 ## The evidence
 
 Every run writes `evidence.json`. The worker stores it in the control repo under
@@ -198,7 +230,8 @@ See [Review and accept work](../how-to/review-and-accept.md).
 
 - **That the checks test the goal.** A check that cannot fail verifies anything. `work task lint`
   warns about the obvious cases, and a change whose checks cannot fail on a wrong change is rated
-  high risk. Judging the checks is a reviewer's work.
+  high risk. `prove_tests` catches new tests that pass without the change. Judging the checks is a
+  reviewer's work.
 - **That nothing else broke.** Only the card's own checks ran, and a team can let a card run only
   the tests its changes reach ([Run fewer tests per card](../how-to/run-fewer-tests-per-card.md)).
   Running the whole suite is left to the merge queue's full check, where one is set.

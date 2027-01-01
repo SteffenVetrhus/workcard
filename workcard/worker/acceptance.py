@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import threading
 
-from .. import affected, mergeq, state, studio
+from .. import affected, mergeq, state, studio, testproof
 
 ARTIFACT_LINES = 30          # links listed in a result comment; a check may leave a screenshot per step
 
@@ -95,6 +95,9 @@ class AcceptanceMixin:
                   + f" | {'' if st['duration_s'] is None else str(st['duration_s']) + ' s'} |" for st in result["stages"]]
         if result.get("narrowed"):
             lines += ["", "**Test selection:**"] + [f"- {affected.describe(d)}" for d in result["narrowed"]]
+        if result.get("test_proof"):
+            lines += ["", ("⚠️ " if result["test_proof"]["status"] == "passes" else "") + "**Tests without the change:** "
+                      + testproof.line(result["test_proof"]) + "."]
         if not result["evidence_valid"]:
             lines += ["", f"⚠️ Evidence invalid: {result['evidence_invalid_reason']}"]
         cv = result.get("card") or {}
@@ -124,6 +127,9 @@ class AcceptanceMixin:
             lines += ["", "⚠️ Changed files that must not be edited by agents (scenes/prefabs/art). "
                           "Add them to the card's `allow_binary` if intended:"]
             lines += [f"- `{f}`" for f in result["binary_violations"][:20]]
+        if result.get("locked_violations"):
+            lines += ["", "⚠️ Changed files the card locks (`scope.forbid`):"]
+            lines += [f"- `{f}`" for f in result["locked_violations"][:20]]
         if result["artifacts"]:
             shown = result["artifacts"][:ARTIFACT_LINES]
             lines += ["", "**Artifacts:**"] + [f"- {a}" for a in shown]

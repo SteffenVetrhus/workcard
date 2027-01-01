@@ -95,6 +95,7 @@ The team can add filing rules of its own with `[cards]` in `team.toml`: see the
 | `skills` | list of strings |  | Skills from `.claude/skills/<name>/SKILL.md` to put in the brief. Left out: the team's. |
 | `library_cache` | string or boolean |  | Unity Library reuse: a path to opt in, `false` for a cold build. Left out: `[unity] library_cache`. |
 | `preflight` | boolean |  | Run the checks on the untouched base before the agent starts. Left out: `[defaults] preflight`. |
+| `prove_tests` | boolean |  | After the card verifies, run its tests against the code as it was before, and say whether they fail. Left out: `[defaults] prove_tests`. |
 | `narrow_checks` | boolean |  | Run only the tests the change can reach. Left out: `[tests] narrow`. |
 | `source` | string |  | The plain issue this card was planned from, as `owner/repo#n`. `work plan --from` sets it. The source is told when the plan is filed and when the work is done or cancelled. |
 
@@ -121,7 +122,7 @@ The `scope` table.
 | Field | Type | Default | What it does |
 |---|---|---|---|
 | `paths` | list of strings | `["**"]` | Globs the card may change. Changes outside them are reverted. |
-| `forbid` | list of strings |  | Globs the card must not change, even inside `paths`. |
+| `forbid` | list of strings |  | Globs the card must not change, even inside `paths`. A run that changes one is blocked. |
 
 ## Budget
 
