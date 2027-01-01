@@ -165,6 +165,7 @@ keeps failing the same way.
 | `checks: <commands>` | One or more checks failed. The cause names the failing commands. |
 | `no-changes` | The agent finished without a commit. |
 | `scope` | Every file the agent changed was outside `scope.paths`, so the worker reverted all of it. |
+| `forbidden: <files>` | The run changed files the card's own `scope.forbid` locks. |
 | `binary: <files>` | The run changed files matched by `[defaults] forbid` that the card's `allow_binary` does not cover. |
 | `metrics: <names>` | A metric in the card's `metrics` missed its threshold or was not reported. |
 | `evidence` | After the checks, the worktree was not clean or `HEAD` was no longer the tested commit. |
@@ -236,6 +237,7 @@ reasons are stored in the card's record and shown on the dashboard.
 | medium | Some, but not all, of its checks cannot fail on a wrong change. | No |
 | medium | A check ended `no_new_failures`. | No |
 | medium | A check ended `flaky`. | No |
+| medium | Its new or changed tests pass without the change (only with `prove_tests`). | No |
 | medium | The card has `integrates`, `fixes` or `corrects`. | No |
 | medium | It changes binary files the card allows, on a team with `require_reviews`. | No |
 | low | None of the above. | No |

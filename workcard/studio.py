@@ -151,6 +151,8 @@ def problems(data: dict) -> list[str]:
     from . import teamchecks
     defaults = data.get("defaults")
     out += teamchecks.problems(defaults.get("checks") if isinstance(defaults, dict) else None)
+    from . import testproof
+    out += testproof.problems(defaults)
     from .mergeq import path_check_problems
     merge = data.get("merge") or {}
     out += path_check_problems(merge.get("path_checks") if isinstance(merge, dict) else None)

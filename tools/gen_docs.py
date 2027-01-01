@@ -75,6 +75,8 @@ FIELD_HELP = {
         "skills": "Skills from `.claude/skills/<name>/SKILL.md` to put in the brief. Left out: the team's.",
         "library_cache": "Unity Library reuse: a path to opt in, `false` for a cold build. Left out: `[unity] library_cache`.",
         "preflight": "Run the checks on the untouched base before the agent starts. Left out: `[defaults] preflight`.",
+        "prove_tests": "After the card verifies, run its tests against the code as it was before, and say whether they "
+                       "fail. Left out: `[defaults] prove_tests`.",
         "narrow_checks": "Run only the tests the change can reach. Left out: `[tests] narrow`.",
     },
     "Acceptance": {
@@ -88,7 +90,7 @@ FIELD_HELP = {
     },
     "Scope": {
         "paths": "Globs the card may change. Changes outside them are reverted.",
-        "forbid": "Globs the card must not change, even inside `paths`.",
+        "forbid": "Globs the card must not change, even inside `paths`. A run that changes one is blocked.",
     },
     "Budget": {
         "minutes": "Wall-clock minutes for the agent's session.",

@@ -97,6 +97,7 @@ from .session_results import (  # noqa: F401
 from .runs import (  # noqa: F401
     _block_cause,
     churn_paths,
+    locked_path,
     flaky_checks,
     integrates_upstream,
     scope_mismatch,

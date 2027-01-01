@@ -14,7 +14,7 @@ from ..queue import Issue
 from ..taskspec import TaskCard
 from ..util import (iso, match_any, run)
 from .common import CLONE_TIMEOUT_S, EXCLUDES, GIT_TIMEOUT_S, LandFirst, Running
-from .runs import churn_paths
+from .runs import churn_paths, locked_path
 
 
 class WorkspaceMixin:
@@ -295,6 +295,30 @@ class WorkspaceMixin:
         return [f for f in changed if match_any(f, forbid) and not match_any(f, card.allow_binary)
                 and not match_any(f, self.derived)]
 
+    def _changed_files(self, wt: Path, a: str, b: str) -> dict[str, str]:
+        """{path: "A" | "M" | "D" | ...} between two commits. A renamed file is a deletion and an addition, so moving a
+        file away counts as changing it, and names are read unquoted whatever characters they hold."""
+        out = self._git(wt, "diff", "--name-status", "--no-renames", "-z", a, b).stdout.split("\0")
+        return {path: status[:1] for status, path in zip(out[::2], out[1::2])}
+
+    def _locked_changes(self, card: TaskCard, wt: Path, r: Running, base: str) -> list[str]:
+        """Files the card's own `scope.forbid` locks and this run's commit changed. Judged on the commit, not on what the
+        agent reported, so an edit through the shell counts. Not counted: derived files, what came in with a commit
+        Workcard merged before the agent started, and, for a commit left to the agent to merge, a file exactly as that
+        commit has it or one both sides had changed (the merge itself has to write it)."""
+        if not card.scope.forbid:
+            return []
+        start = r.start_sha or base
+        hit = {p for p in self._changed_files(wt, start, "HEAD") if locked_path(card, p) and not match_any(p, self.derived)}
+        for _, sha in (r.unmerged if hit else []):
+            fork = self._git(wt, "merge-base", start, sha, check=False).stdout.strip()
+            if not fork:
+                continue
+            both = set(self._changed_files(wt, fork, sha)) & set(self._changed_files(wt, fork, start))
+            hit &= set(self._changed_files(wt, sha, "HEAD"))
+            hit -= both
+        return sorted(hit)
+
     def _private_dir(self, key: str, run_id: str) -> Path:
         """The worker's own files for one agent run (its permission settings), under the Workcard home and outside every
         worktree: the run directory is inside the worktree, where the agent may edit files."""
@@ -317,7 +341,8 @@ class WorkspaceMixin:
         out = self._git(wt, "diff", "--cached", "--name-status", "--no-renames", base_sha, check=False).stdout
         changed = [(line.split(chr(9), 1)[0], line.split(chr(9), 1)[1].strip()) for line in out.splitlines() if chr(9) in line]
         gen_out = [p for a in gen_steps for p in (getattr(a, "outputs", None) or [])]
-        churn = churn_paths(changed, list(card.scope.paths), [*self.derived, *gen_out], st.get("files") or [])
+        churn = churn_paths(changed, list(card.scope.paths), [*self.derived, *gen_out], st.get("files") or [],
+                            locked=lambda p: locked_path(card, p))
         if testscope.scope_fields(self.cfg, card):         # a test edited through the shell is not reported as edited
             churn = [(s, p) for s, p in churn if not testscope.covers(self.cfg, p, card.scope.forbid)]
         if not churn:

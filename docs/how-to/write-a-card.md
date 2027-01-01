@@ -255,7 +255,8 @@ makes as out of scope.
 | A check with parentheses | The agent's tool rules cannot allow it, so only the worker runs it. Keep it only as a final check. |
 | `dotnet test --filter` with no check that the test file exists | Add `git ls-files --error-unmatch <file>` or `test -f <file>`. |
 | A check that starts with a Unix-only tool | Use git or a project script, or give the check an `os:` form. |
-| A check that runs a test file outside `scope.paths` or inside `scope.forbid` | Add the file to the scope, or drop the check. |
+| A check that runs a test file outside `scope.paths` | Add the file to the scope, or drop the check. |
+| A check that runs a test file inside `scope.forbid` | Nothing, when the test must not change ([Lock the tests](#lock-the-tests-a-card-must-pass)). Otherwise take it out of `scope.forbid`. |
 | `scope.paths` of `**`, or a glob whose fixed part is one top-level folder, such as `server/**` | Narrow it to the files the card changes. |
 | A scope path under a top-level folder that is not on the base branch: `the card creates a new top-level folder` (only on a machine with a clone of the code repo) | Nothing, when the card is meant to create the folder. Fix the path when it is mistyped. |
 | A scene, prefab, texture or similar file in the scope without `allow_binary` | Add it to `allow_binary`, or the run is blocked for review. |
@@ -295,6 +296,35 @@ The OS keys are `windows`, `linux`, `darwin` and `posix` (Linux and macOS). Each
 command for its own OS. A machine with no command for one of the card's checks does not take the
 card, and `work why <n>` shows `No command for <os> in: ...` for that machine. A Linux machine can
 therefore take every card that does not need Windows.
+
+## Lock the tests a card must pass
+
+An agent that may edit a test can make it pass by loosening it. When the tests are already there and
+say what the card must do, name them in `scope.forbid`:
+
+```yaml
+goal: "Price rounding follows the ledger's rules"
+acceptance:
+  - "pytest tests/pricing"
+scope:
+  paths: ["src/pricing/**"]
+  forbid: ["tests/**"]
+```
+
+- **A run that changes a locked file is blocked**, whatever its checks say. Changing, adding, moving
+  and deleting all count. The worker judges the commit, so an edit made through the shell counts too.
+- The blocked reason names the files, and the next attempt is told.
+- A locked file that a tool rewrote and the agent did not edit is put back, like any file outside the
+  scope. This needs a vendor that reports its edits; with another one the run is blocked.
+- Files in `allow_binary` and `[defaults] derived` are exempt. Work merged in from other cards does
+  not count.
+- Corrections and merge fixes take over the lock. To let one change a test, take the file out of
+  `scope.forbid` and approve the edit.
+- The lock covers the files you name. A change to a test runner's settings elsewhere can still switch
+  a test off, so lock those files too (`conftest.py`, `pyproject.toml`) where that matters.
+
+A card that writes its own tests cannot lock them. For those, see
+[Do the new tests fail without the change](../explanation/verification.md#do-the-new-tests-fail-without-the-change).
 
 ## Require a check of every card that touches some paths
 

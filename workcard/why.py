@@ -131,6 +131,13 @@ def flaky_lines(rec: dict) -> list[str]:
             for c in rec.get("flaky") or []]
 
 
+def proof_lines(rec: dict) -> list[str]:
+    """What running the card's tests against the code as it was before showed (testproof.py)."""
+    from .testproof import line
+    said = line(rec.get("test_proof"))
+    return [f"  · tests: {said}"] if said else []
+
+
 def _listed(queue, repo: str) -> list:
     try:
         return queue.list(repo)
@@ -237,7 +244,7 @@ def reasons(cfg, key: str, issue_state: str | None, card, rec: dict, others: lis
                              + ("" if dec["wait"]["lands"] else " (review the correction, not this card)")))
         else:
             out.append((RUN, f"verified at {str(sha)[:12]}; {dec['owner']} decides: {dec['why'] or 'ready to accept'}"))
-        out += [(NOTE, line.removeprefix("  · ")) for line in flaky_lines(rec)]
+        out += [(NOTE, line.removeprefix("  · ")) for line in [*flaky_lines(rec), *proof_lines(rec)]]
         void = mandate.void_among(rec, sha, by_key)
         rnd = mandate.review_round(cfg, rec, sha, void)
         if rnd["missing"]:

@@ -12,7 +12,7 @@ from .. import names
 from ..names import NOTE_PREFIXES
 from .. import affected, approval, artifacts, config, limits, mandate, metrics, money, questions, risk, standing, state, studio, unitycache, verify
 from .. import suspect, teamchecks, vendorhold
-from .. import testscope
+from .. import testproof, testscope
 from ..adapters import RunContext
 from ..control import publish_claim
 from ..ledger import Ledger, format_summary
@@ -24,17 +24,20 @@ from ..taskspec import Acceptance, TaskCard, body_notes, platform_key
 from ..util import (RUN_MARK_ENV, ProcessScope, RunStopped, excerpt, iso, kill_tree, match_any, read_json, run_mark, scopes_overlap, tail, write_json)
 from .briefs import scoped_rules
 from .common import (NOTES_COMMENT_CHARS, LandFirst, LeaseLost, PreflightFailed, Running, SKILL_MAX_CHARS, SubmitFailed,
-                     VendorLimited, _is_link, agent_text, new_run_id)
+                     VendorLimited, _is_link, agent_text, fresh_dir, new_run_id)
 from .session_results import names_missing_path
 
 
-def _block_cause(no_change: bool, failing: list[dict], binary: list, bad_metrics: list[dict], valid: bool) -> str | None:
+def _block_cause(no_change: bool, failing: list[dict], binary: list, bad_metrics: list[dict], valid: bool,
+                 locked: list | tuple = ()) -> str | None:
     """The cause of a blocked agent run, as state.track_repeat compares it: the reason class and what failed. Failing
     check commands are named exactly as the card writes them, so the same check failing again is the same cause."""
     if no_change:
         return state.block_cause("no-changes")
     if failing:
         return state.block_cause("checks", [st["cmd"] for st in failing])
+    if locked:
+        return state.block_cause("forbidden", locked)
     if binary:
         return state.block_cause("binary", binary)
     if bad_metrics:
@@ -44,6 +47,22 @@ def _block_cause(no_change: bool, failing: list[dict], binary: list, bad_metrics
     return None
 
 
+def locked_path(card, path: str) -> bool:
+    """Whether the card's own `scope.forbid` locks this file. `allow_binary` exempts a path, as it does from the team's
+    list (and as the ledger's warning to the agent does)."""
+    forbid = list(getattr(card.scope, "forbid", None) or [])
+    return bool(forbid) and match_any(path, forbid) and not match_any(path, list(getattr(card, "allow_binary", None) or []))
+
+
+def locked_reason(files: list[str]) -> str:
+    """Why a run that changed files its card locks is blocked, as `work why`, the comment and the next attempt read it."""
+    if not files:
+        return ""
+    shown = ", ".join(files[:6]) + (f" and {len(files) - 6} more" if len(files) > 6 else "")
+    return (f"the run changed files the card's scope.forbid locks: {shown}. Make the change without touching them; if they "
+            "must change, take them out of scope.forbid and approve the edit, then work retry")
+
+
 def scope_mismatch(card, dropped: list[str]) -> str:
     """The block reason when Workcard reverted every file the agent changed as out of scope and nothing was left, or "".
     2026-11-10b: a card filed with `--paths a,b,c` had one scope entry that matched nothing; the worker reverted all
@@ -51,6 +70,9 @@ def scope_mismatch(card, dropped: list[str]) -> str:
     if not dropped:
         return ""
     shown = ", ".join(dropped[:6]) + (f" and {len(dropped) - 6} more" if len(dropped) > 6 else "")
+    if all(locked_path(card, p) for p in dropped):
+        return (f"the run changed only files the card's scope.forbid locks, and Workcard reverted them: {shown}. Make the "
+                "change without them, or take them out of scope.forbid and approve the edit, then work retry")
     scope = ", ".join(f"`{p}`" for p in card.scope.paths) or "(empty)"
     return (f"the card's scope matched none of the {len(dropped)} file(s) the agent changed: {scope} (Workcard reverted "
             f"them as out of scope: {shown}). Fix scope.paths (one entry per path; a comma is not a separator) and "
@@ -68,8 +90,10 @@ def integrates_upstream(card, r) -> bool:
     return bool(getattr(card, "integrates", None) or getattr(r, "integrated", None) or getattr(r, "unmerged", None))
 
 
-def churn_paths(changed: list[tuple[str, str]], scope: list[str], keep: list[str], edited: list[str]) -> list[tuple[str, str]]:
-    """(status, path) changes outside `scope` and `keep` that the agent never edited (paths it reported through its hooks)."""
+def churn_paths(changed: list[tuple[str, str]], scope: list[str], keep: list[str], edited: list[str],
+                locked=lambda path: False) -> list[tuple[str, str]]:
+    """(status, path) changes outside `scope` and `keep` that the agent never edited (paths it reported through its hooks).
+    A `locked` path (the card's `scope.forbid`) is outside the scope even where `scope` covers it."""
     mine = {e.replace("\\", "/").removeprefix("./") for e in edited}
     out = []
     for status, path in changed:
@@ -77,7 +101,7 @@ def churn_paths(changed: list[tuple[str, str]], scope: list[str], keep: list[str
         # Nothing in the run folder is ever reverted: a revert there could overwrite the run's own records. A file the
         # repository tracks in that folder is still no free pass (issue 6): the agent is warned when it edits one
         # outside its scope (ledger._scope_msgs), and only edits the agent made itself are what this function spares.
-        if names.in_run_folder(p) or (scope and match_any(p, scope)) or match_any(p, keep):
+        if names.in_run_folder(p) or (scope and match_any(p, scope) and not locked(p)) or match_any(p, keep):
             continue
         if p in mine or any(m.endswith("/" + p) or p.endswith("/" + m) for m in mine):
             continue
@@ -94,6 +118,7 @@ class RunsMixin:
             wt, branch, base_sha = self._worktree(issue, card, r)
             base_sha = self._build_on_accepted(issue, card, r, wt, base_sha)
             self._integrate(issue, card, r, wt)
+            r.start_sha = self._git(wt, "rev-parse", "HEAD").stdout.strip() if r.integrated_shas else base_sha
             run_dir = wt / ".foreman"
             meta = {"key": issue.key, "title": issue.title, "run_id": r.run_id, "vendor": r.vendor,
                     "host": self.cfg.host, "branch": branch, "generation": r.generation, "base_sha": base_sha,
@@ -940,6 +965,7 @@ class RunsMixin:
             stages = stages + self._integration_checks(wt, r)
         done = read_json(run_dir / "done.json", {}) or {}
         binary = self._binary_violations(card, wt, base_sha, r.integrated_shas) if card.type == "agent" else []
+        locked = self._locked_changes(card, wt, r, base_sha) if card.type == "agent" and not asked else []
         if job and job.metrics:
             metrics.add(run_dir, job.metrics)
         values = metrics.read(run_dir)
@@ -947,7 +973,7 @@ class RunsMixin:
         valid, invalid_reason = verify.worktree_state(self._git, wt, tested_sha,
                                                        ignore=[a.report for a in check_cmds if a.report])
         checks_ok = all(st["status"] in verify.GOOD for st in stages) and (job.ok if job else True) \
-            and not binary and all(c["ok"] for c in checks)
+            and not binary and not locked and all(c["ok"] for c in checks)
         ok = checks_ok and valid and not asked
         if card.baseline and valid and not has_commits and not asked:   # only a clean run on the base itself defines known failures
             r.extra.update(verify.baseline_records(code_repo, stages, tested_sha, verify.environment(self.cfg)))
@@ -989,6 +1015,7 @@ class RunsMixin:
                   "billing": money.billing(self.cfg, r.vendor), **self._run_setup(r, led),
                   "agent_summary": done.get("summary", ""), "artifacts": [], "backstop": led.stop_requested(),
                   "finished_at": iso(), "pr": None, "push_error": push_error, "binary_violations": binary,
+                  "locked_violations": locked,
                   "metrics": values, "metric_checks": checks, "series": card.series, "agent_exit": r.agent_exit,
                   "inputs": r.inputs, "narrowed": narrowing or None,
                   "flaky": flaky_checks(stages)}
@@ -1025,6 +1052,8 @@ class RunsMixin:
                 f"the {r.vendor} agent exited with code {ex['code']} and changed nothing"
                 + (f": {ex['tail'].splitlines()[-1][:200]}" if ex["tail"].strip() else "")
                 + " (fix the agent setup, then work retry)") if ex else                 "no changes: nothing to review (cancel it, or fix the card and work retry)"
+        elif locked:
+            fields["blocked_reason"] = locked_reason(locked)
         failing = [st for st in stages if st["status"] not in verify.GOOD and st["status"] != "unrun"]
         checks_passed = bool(stages) and all(st["status"] in verify.GOOD for st in stages)
         tooling = None if scope_missed or asked else self._tooling_cause(card, r, run_dir, new_state, has_commits,
@@ -1051,13 +1080,14 @@ class RunsMixin:
             self._judge_vendor(r, run_dir, tooling)
         by_checks = new_state == "blocked" and bool(failing) and not no_change and not push_error and not tooling
         fields["failed_checks"] = [st["cmd"] for st in failing] if by_checks else None
+        fields["test_proof"] = None                          # of this run only: set below for a verified commit
         fields["flaky"] = result["flaky"] or None            # control.submit adds them to flakes/<repo>.json
         if new_state == "blocked" and not asked:        # a question is no failure: nothing repeats, nothing is corrected
             fields["failure"] = {
                 "generation": r.generation, "run_id": r.run_id, "at": iso(), "vendor": r.vendor, "host": self.cfg.host,
                 "tested_sha": tested_sha, "reason": fields.get("blocked_reason") or push_error or None,
                 "cause": None if tooling or push_error else state.block_cause("scope") if scope_missed else _block_cause(
-                    no_change, failing, binary, [c for c in checks if not c["ok"]], valid),
+                    no_change, failing, binary, [c for c in checks if not c["ok"]], valid, locked),
                 "card": r.card_digest or None,
                 "failing": [{"cmd": st["cmd"], "status": st["status"], "exit_code": st.get("exit_code"),
                              "reruns": st.get("reruns") or 0, "tail": excerpt(st.get("tail") or "", 16),
@@ -1075,10 +1105,16 @@ class RunsMixin:
             if own is not None:                       # integrated upstream work is judged on its own card, not here
                 changes = [c for c in changes if c["path"] in set(own)]
             result["extra_tests"] = testscope.extra_files(self.cfg, card, changes, self.derived)
+            proof = self._prove_tests(issue, card, r, wt, base_sha, tested_sha, run_cmds, checked)
+            if proof:
+                result["test_proof"] = evidence["test_proof"] = proof
+                write_json(run_dir / "evidence.json", evidence)
+            fields["test_proof"] = proof
             fields["risk"] = result["risk"] = risk.assess(
                 changes, [a.cmd for a in check_cmds],
                 [st for st in stages if st.get("phase") != "generate"], card, team,
-                studio.studio(self.cfg).get("high_risk"), self.derived, limits=studio.risk_limits(self.cfg, team))
+                studio.studio(self.cfg).get("high_risk"), self.derived, limits=studio.risk_limits(self.cfg, team),
+                proof=proof)
             if publish in ("draft_pr", "pr"):         # in the same push as `verified`: no other machine opens it
                 fields["publishing"] = publish_claim(self.cfg.host, r.generation)
         if team or new_state == "verified":
@@ -1158,6 +1194,78 @@ class RunsMixin:
                     self._studio_accept(issue.repo, keys=[issue.key])
             except Exception as e:                   # the director still sees it under Needs you
                 self.log(self.redact(f"{issue.key}: lead review failed: {type(e).__name__}: {e}"))
+
+    def _prove_tests(self, issue: Issue, card: TaskCard, r: Running, wt: Path, base_sha: str, tested_sha: str,
+                     checks: list[Acceptance], stages: list[dict]) -> dict | None:
+        """Run the verified commit's test checks with its tests kept and everything else it changed put back to the
+        commit the agent started from (testproof.py). None when the card does not ask for it or changed no test. What
+        happens here never costs the card its result, and the worktree is at the tested commit again afterwards: the
+        reviews that follow may use it."""
+        if not testproof.enabled(self.cfg, card) or r.unmerged:
+            return None
+        proof = None
+        try:
+            proof = self._run_proof(issue, card, r, wt, r.start_sha or base_sha, tested_sha, checks, stages)
+        except Exception as e:
+            self.log(self.redact(f"{issue.key}: could not run the tests against the old code: {type(e).__name__}: {e}"))
+            proof = {"status": "unclear", "cmd": "", "tests": [], "reason": f"it could not be run ({type(e).__name__})"}
+        if r.lost:
+            raise LeaseLost()
+        if proof:
+            self.log(f"{issue.key}: tests: {testproof.line(proof)}")
+        return proof
+
+    def _run_proof(self, issue: Issue, card: TaskCard, r: Running, wt: Path, start: str, tested_sha: str,
+                   checks: list[Acceptance], stages: list[dict]) -> dict | None:
+        changed = self._changed_files(wt, start, tested_sha)
+        tests, code = testproof.split(changed, testproof.globs(self.cfg))
+        if not tests:
+            return None
+        skipped = lambda why: {"status": "skipped", "files": tests[:testproof.SHOWN], "cmd": "", "tests": [], "reason": why}
+        if not code:
+            return skipped("the card changed only tests")
+        again = testproof.worth_running(checks)
+        if not again:
+            return skipped("no check runs tests without the Unity slot")
+        took = {a.cmd: st.get("duration_s") for a, st in zip(checks, stages)}
+        baselines = {a.cmd: verify.read_baseline(self.control.root, card.repo or issue.repo, a.cmd) for a in again}
+        # Its own run folder: the artifacts folder holds the files of the verified commit, which are already published
+        folder = fresh_dir(wt / names.RUN_FOLDER / "test-proof")
+        (folder / artifacts.FOLDER).mkdir()
+        env = {**self.scrubbed_env(r), **names.both("RUN_DIR", str(folder))}
+        ran, already = [], []
+        swapped = testproof.old_mtimes(wt, code)
+        try:
+            self._put_back(wt, start, {p: changed[p] for p in code})
+            testproof.touch_changed(wt, swapped)
+            for a in again:                            # one failure is the proof: the rest need not run
+                trial = a.model_copy(update={"timeout_s": testproof.timeout_for(a, took.get(a.cmd))})
+                st = verify.run_stages([trial], wt, env, {k: v for k, v in baselines.items() if v}, self.redact,
+                                       scope=r.procs, keep_output=True)[0]
+                ran.append(st)
+                if a.report:
+                    already += testproof.passed_names(wt / a.report)
+                if r.lost or testproof.judge([st])["status"] == "fails":
+                    break
+        finally:
+            old = testproof.old_mtimes(wt, code)
+            self._git(wt, "reset", "-q", "--hard", tested_sha)
+            self._git(wt, "clean", "-qfd", "-e", names.RUN_FOLDER, check=False)
+            testproof.touch_changed(wt, old)
+        proof = {**testproof.judge(ran), "files": tests[:testproof.SHOWN]}
+        if already:
+            diff = self._git(wt, "--literal-pathspecs", "diff", "-U0", "--no-renames", start, tested_sha, "--", *tests).stdout
+            added = "\n".join(l[1:] for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++"))
+            proof["already_pass"] = testproof.newly_written(already, added)
+        return proof
+
+    def _put_back(self, wt: Path, start: str, changed: dict[str, str]) -> None:
+        """These files as they were at `start`: an added one goes, any other gets its old content."""
+        added = [p for p, status in changed.items() if status == "A"]
+        rest = [p for p, status in changed.items() if status != "A"]
+        for args, paths in ((["rm", "-q", "-f"], added), (["checkout", "-q", start], rest)):
+            for i in range(0, len(paths), 100):            # a command line has a limit, on Windows a short one
+                self._git(wt, "--literal-pathspecs", *args, "--", *paths[i:i + 100])
 
     def _say_stopped(self, issue: Issue, r: Running) -> bool:
         """This run stopped the card for a repeated block (state.track_repeat): say so once, naming the cause. No lead

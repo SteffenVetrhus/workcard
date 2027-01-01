@@ -23,7 +23,7 @@ flowchart TD
     end
     subgraph domain["Domain: rules with no I/O of their own"]
         cards["taskspec.py: the card"]
-        rules["risk.py, verify.py, studio.py,<br/>mandate.py, approval.py, state.py,<br/>flow.py, amend.py, director.py,<br/>limits.py, testscope.py, reviewbar.py"]
+        rules["risk.py, verify.py, studio.py,<br/>mandate.py, approval.py, state.py,<br/>flow.py, amend.py, director.py,<br/>limits.py, testscope.py, testproof.py, reviewbar.py"]
     end
     subgraph infra["Infrastructure: the outside world"]
         control["control.py: the control repo (git)"]

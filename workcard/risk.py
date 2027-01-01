@@ -15,6 +15,7 @@ medium
   - more than 200 changed lines or more than 10 files
   - some checks prove nothing, or a check passed only against known failures (baseline)
   - a check passed only after a rerun (flaky tests, named)
+  - its new or changed tests pass without the change, where the team has that looked at (testproof.py)
   - integration work (integrates / fixes / corrects another task)
   - binary files the card allows, on a team that requires an independent review
 low
@@ -104,7 +105,8 @@ def changes(git, wt, base: str, sha: str) -> list[dict]:
 
 
 def assess(changed: list[dict], checks: list[str], stages: list[dict], card=None, team=None,
-           high_risk: list[str] | None = None, derived: list[str] | None = None, limits: dict | None = None) -> dict:
+           high_risk: list[str] | None = None, derived: list[str] | None = None, limits: dict | None = None,
+           proof: dict | None = None) -> dict:
     """{"tier", "reasons": [...], "files", "lines", "director": [...], "director_only": bool}. `director` holds the
     reasons no lead may accept, whatever its team's `accept` level (high-risk paths, surprise binaries, checks that
     prove nothing); `director_only` is true when it is not empty. Size, deletes and placement are not in it."""
@@ -162,6 +164,9 @@ def assess(changed: list[dict], checks: list[str], stages: list[dict], card=None
     if flaky:
         medium.append("passed after a rerun: flaky " + ", ".join(dict.fromkeys(flaky[:4]))
                       + (f" (+{len(set(flaky)) - 4} more)" if len(set(flaky)) > 4 else ""))
+    from .testproof import risk_reason
+    if risk_reason(proof):
+        medium.append(risk_reason(proof))
     if card is not None and (getattr(card, "integrates", None) or getattr(card, "fixes", None) or getattr(card, "corrects", None)):
         medium.append("integration or correction work")
     tier = "high" if high else "medium" if medium else "low"

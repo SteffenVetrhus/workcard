@@ -35,8 +35,16 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   plus `when` globs; the worker adds it to the card's own checks when the commit being verified changes a matching
   file, in the card's run and in the merge queue. `work task lint` and `work approve` list the ones that match a
   card's scope. See "Require a check of every card that touches some paths" in "Write a card". (#4)
+- `[defaults] prove_tests` (off unless set; `prove_tests` on a card wins): after a card verifies, the worker runs its
+  tests once more against the code as it was before the card. Tests that pass either way guard nothing that can be
+  shown: the change is then at least medium risk and the reviewers are asked why. It never blocks a card.
+  `[defaults] test_files` says which files are tests. See "Do the new tests fail without the change" in
+  "Verification".
 
 ### Changed
+- **A run that changes a file its card's own `scope.forbid` names is now blocked**, whatever its checks say. It used to
+  get a warning and verify, so a card could not keep its builder from loosening the tests it had to pass. Cards that
+  list files there which the work has to touch need an edit. See "Lock the tests a card must pass" in "Write a card".
 - A code repo's own files for Workcard live in `.workcard/`: `recipes/*.yml`, `director.md`, and for the Unity package
   `validation.json`. They used to live in `.foreman/`, which is also the folder every run works in and which a
   worker's clone ignores, so a card could not add a recipe. The old place is still read when the new one has none;

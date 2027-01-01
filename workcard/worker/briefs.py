@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from .. import director, reviewbar, state, studio, verify
-from .. import testscope
+from .. import testproof, testscope
 from ..util import (match_any, scopes_overlap)
 from .common import DIRECTOR_RULES, SKILL_MAX_CHARS
 
@@ -110,7 +110,7 @@ Checks (re-run by the worker on this commit):
 
 {reviewbar.bar_section(bar_file)}
 
-{testscope.reviewer_text(result)}Finish with exactly one command:
+{testscope.reviewer_text(result)}{testproof.reviewer_text(result)}Finish with exactly one command:
   `work verdict pass --note "<one paragraph: what you verified and how>" [--followup-note "file:line: what, and the corrected text"]...`
   `work verdict defect --note "<every defect: what is wrong, specific enough to become the correction task's goal>"`{_record_instructions(record_file, "verdict")}
 
@@ -155,7 +155,7 @@ Checks (re-run by the worker on this commit):
 
 {reviewbar.bar_section(bar_file)}
 
-{testscope.reviewer_text(result)}Finish with exactly one command:
+{testscope.reviewer_text(result)}{testproof.reviewer_text(result)}Finish with exactly one command:
   `work verdict pass --note "<one paragraph: why it is right>" [--followup-note "file:line: what, and the corrected text"]...`
   `work verdict defect --note "<every defect: what is wrong, specific enough to become the correction task's goal>"`{_record_instructions(record_file, "verdict")}
 
