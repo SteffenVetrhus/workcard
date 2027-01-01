@@ -461,6 +461,7 @@ One table per team. Shown in use: [Set up a studio](../how-to/set-up-a-studio.md
 | `skills` | list of strings | not set | team | yes | Names of skills in the code repo, `.claude/skills/<name>/SKILL.md`, that are put into the briefs of the team's cards. |
 | `lead` | string | not set | team | yes | The vendor that acts as the team's lead. When empty the team has no lead. |
 | `accept` | `"none"` \| `"low"` \| `"medium"` \| `"high"` | `"none"` | team | yes | The highest risk the lead may accept. `"high"` counts as `"medium"` until `require_reviews` has an entry, and never covers a `high_risk` path, an unexpected binary file or checks that prove nothing. |
+| `trial` | bool | `false` | team | yes | The lead reviews as usual and accepts nothing. Workcard records each commit it would have accepted and leaves the decision to a person; `work stats --reviews` compares the two. Needs `lead` and `accept`. |
 | `require_reviews` | list of strings | not set | team | yes | Review roles that must pass on a verified commit, besides the lead's own review. Bind a role to a vendor in `[reviews.<role>]`; `[reviews.<role>] min_tier` limits a role to commits of that risk tier and above. |
 | `owners` | list of strings | not set | team | yes | GitHub logins of the team owners, who may accept and release the team's cards. See [Set up a team of people](../how-to/set-up-a-team-of-people.md). |
 

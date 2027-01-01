@@ -49,6 +49,7 @@ work studio preset list
 ```text
   game-studio    one owner directs; agent leads accept up to medium risk; an automatic director answers escalations
   kanban-team    a team of people: owners accept their team's work by hand, a coordinator releases; no agent accepts
+  solo           one person: an agent reviews every result; a trial shows what it would accept before you let it
 show one: work studio preset show <name>; use one: work studio apply --preset <name>
 ```
 
@@ -123,8 +124,10 @@ With `kanban-team`:
   escalate, and it cannot rewrite the card.
 
 `game-studio` is the setup that [Set up a studio](set-up-a-studio.md) builds by hand.
+`solo` is for one person and a `team.toml` without teams: see
+[Work alone with a reviewing agent](work-alone.md).
 
-A preset never adds or removes a team, and never touches a team's `title`, `mission`, `lanes`,
+A preset never removes a team, adds one only when there is none (`solo`), and never touches a team's `title`, `mission`, `lanes`,
 `paths`, `skills`, `owners` or `high_risk`. It edits `team.toml` line by line, so comments and every
 other table stay, and it marks each line it writes with `# preset <name>`. If the result would not
 say what the preset means, nothing is saved and Workcard says to apply it by hand with

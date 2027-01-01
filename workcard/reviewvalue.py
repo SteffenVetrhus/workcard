@@ -99,3 +99,47 @@ def lines(table: dict) -> list[str]:
         out += ["", "found no defect that another review missed:", *(f"  {q}" for q in quiet),
                 "  `[reviews.<role>] min_tier` leaves a role out below a tier (the lead's reach is its team's `accept`)."]
     return out
+
+
+# -- a lead on trial ([teams.<id>] trial = true) ------------------------------------------------------------------------
+OUTCOMES = (("accepted", "you accepted"), ("corrected", "you accepted, and a correction followed"),
+            ("defect", "a defect was found after the lead passed"), ("dropped", "cancelled, or built again"),
+            ("waiting", "waits for you"))
+
+
+def trial_value(tasks: list[dict]) -> dict:
+    """{team: {tier: {outcome: [keys]}}}: each commit a lead on trial would have accepted, and what became of it."""
+    corrected = {t.get("corrects") for t in tasks if t.get("corrects")}
+    out: dict = {}
+    for t in tasks:
+        for e in t.get("trial") or []:
+            sha = e.get("sha")
+            if any(r.get("sha") == sha and r.get("verdict") == "defect" and str(r.get("at") or "") >= str(e.get("at") or "")
+                   for r in t.get("reviews") or []):
+                what = "defect"
+            elif (t.get("accepted") or {}).get("sha") == sha and t.get("state") in ("accepted", "merged", "done"):
+                what = "corrected" if t.get("key") in corrected else "accepted"
+            elif t.get("state") == "verified" and (t.get("verified") or {}).get("sha") == sha:
+                what = "waiting"
+            else:
+                what = "dropped"
+            out.setdefault(e.get("team"), {}).setdefault(e.get("tier") or "unknown", {}).setdefault(what, []).append(t.get("key"))
+    return out
+
+
+def trial_lines(table: dict, on: dict[str, str]) -> list[str]:
+    """The trial part of `work stats --reviews`. `on`: {team id: name} of the teams on trial now."""
+    out: list[str] = []
+    for tid, name in on.items():
+        tiers = table.get(tid) or {}
+        total = sum(len(keys) for got in tiers.values() for keys in got.values())
+        out += ["", f"on trial: the {name} lead would have accepted {total} commit(s)" + (":" if total else " so far")]
+        for tier in [t for t in TIERS if t in tiers]:
+            for what, text in OUTCOMES:
+                keys = tiers[tier].get(what) or []
+                if keys:
+                    out.append(f"  {tier:<8} {len(keys):>4}  {text}"
+                               + (f": {', '.join(map(str, keys[:10]))}" if what != "accepted" else ""))
+        if total:
+            out.append(f"  let it accept on its own: work team set teams.{tid}.trial false")
+    return out

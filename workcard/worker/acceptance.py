@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading
 
 from .. import affected, mergeq, state, studio, testproof
+from ..util import iso
 
 ARTIFACT_LINES = 30          # links listed in a result comment; a check may leave a screenshot per step
 
@@ -53,6 +54,8 @@ class AcceptanceMixin:
             if rec.get("state") != "verified" or not rec["key"].startswith(repo + "#") or (keys and rec["key"] not in keys):
                 continue
             d = self.studio_decision(rec)
+            if d.get("would_accept"):
+                self._record_trial(rec, studio.teams(self.cfg)[d["team"]])
             if not d.get("accept"):
                 continue
             team = studio.teams(self.cfg)[d["team"]]
@@ -72,6 +75,28 @@ class AcceptanceMixin:
                 self._comment(r_repo, int(n), f"Workcard: accepted `{sha}` in the name of the **{team.name}** team "
                                               f"(lead review passed, risk {rec['risk']['tier']}: "
                                               f"{'; '.join(rec['risk']['reasons'])[:300]}). Merging stays with you.")
+
+    def _record_trial(self, rec: dict, team) -> None:
+        """`trial = true`: the lead would have accepted this commit. Written down once per commit, so that
+        `work stats --reviews` can set it beside what the person decides, and said on the card."""
+        key, sha, tier = rec["key"], rec["verified"]["sha"], (rec.get("risk") or {}).get("tier")
+        if studio.on_trial(rec):
+            return
+
+        def mutate(root):
+            r = state.read(root, key)
+            if r["state"] != "verified" or (r.get("verified") or {}).get("sha") != sha or studio.on_trial(r):
+                return False
+            r["trial"] = (r.get("trial") or []) + [{"sha": sha, "team": team.id, "tier": tier, "at": iso()}]
+            state.write(root, r, f"trial: the {team.name} lead would have accepted {sha[:12]}")
+            return True
+        if self.control.transact(mutate, f"trial {key}") is not True:
+            return
+        self.log(f"{key}: on trial: the {team.name} lead would have accepted {sha[:12]} ({tier} risk)")
+        repo, _, n = key.rpartition("#")
+        self._comment(repo, int(n), f"Workcard: on trial: the **{team.name}** lead would have accepted `{sha[:12]}` ({tier} risk, "
+                                    f"its review passed). Nothing is accepted: you decide, with "
+                                    f"`work accept {key} --sha {sha[:12]}`.")
 
     def _report(self, issue, card, result, for_pr: bool) -> str:
         if result.get("question") and not for_pr:
@@ -163,7 +188,9 @@ class AcceptanceMixin:
         if result.get("risk"):
             team = studio.teams(self.cfg).get(result.get("team") or "")
             rk = result["risk"]
-            who = (f"The {team.name} lead reviews it and may accept it." if team and team.may_accept(rk["tier"], rk)
+            who = (f"The {team.name} lead reviews it and says whether it would accept it (on trial); you decide."
+                   if team and team.trial and team.may_accept(rk["tier"], rk) else
+                   f"The {team.name} lead reviews it and may accept it." if team and team.may_accept(rk["tier"], rk)
                    else "It needs the director's sign-off.")
             lines += ["", f"**Risk: {rk['tier']}** ({'; '.join(rk['reasons'])}). "
                           + (f"Team: {team.name}. " if team else "") + who]

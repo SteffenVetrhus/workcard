@@ -27,6 +27,7 @@ Each guide does one job and assumes you have finished the tutorial.
 
 **People and agents**
 
+- [Work alone with a reviewing agent](how-to/work-alone.md): one review per result, and a trial before an agent accepts
 - [Set up a studio](how-to/set-up-a-studio.md): teams with agent leads and an automatic director
 - [Set up a team of people](how-to/set-up-a-team-of-people.md): several people who accept work by hand
 - [Use Workcard from Claude Code and Codex](how-to/use-from-claude-code-and-codex.md)

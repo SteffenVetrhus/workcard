@@ -7,6 +7,11 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
 ## Unreleased
 
 ### Added
+- `work studio apply --preset solo`: for one person and a `team.toml` without teams. Adds one team for every card, with
+  another agent than the builder as its reviewer. `trial = true` on a team (on in this preset, off otherwise): the lead
+  reviews as usual and accepts nothing; Workcard records what it would have accepted, and `work stats --reviews` sets
+  that beside what you decided. A card whose scope is the whole repository now belongs to the team whose `paths` has
+  `**`; before, it belonged to none. See "Work alone with a reviewing agent".
 - Checks, generate steps, jobs and the build agent can read the card they work for from their environment:
   `WORKCARD_CARD`, `WORKCARD_NUMBER`, `WORKCARD_REPO`, `WORKCARD_BRANCH`, `WORKCARD_GENERATION`, `WORKCARD_RUN_ID`,
   `WORKCARD_BASE_SHA`, `WORKCARD_TESTED_SHA` and `WORKCARD_RUN_DIR`. The merge queue sets the card, the repo and the

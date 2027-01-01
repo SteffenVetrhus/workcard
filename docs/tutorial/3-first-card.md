@@ -208,6 +208,7 @@ work worker install
 - From Claude Code or Codex, type `/work-breakdown` followed by a description of a larger piece of work. The agent
   proposes a tree of cards and waits for your approval:
   [Plan and approve work](../how-to/plan-and-approve-work.md).
+- Have another agent review every result: [Work alone with a reviewing agent](../how-to/work-alone.md).
 - Add a second machine with one command: [Add a machine](../how-to/add-a-machine.md).
 - Learn what makes a card good: [Write a card](../how-to/write-a-card.md).
 - Read how the pieces fit: [How Workcard works](../explanation/how-workcard-works.md).
