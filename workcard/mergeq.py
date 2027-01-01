@@ -88,10 +88,11 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import approval, mergegate, state, testscope, verify
+from . import approval, mergegate, reposetup, state, testscope, verify
 from .names import card_env
 from .util import ProcessScope, iso, match_any, read_json, run, tail, write_json
 
@@ -400,6 +401,12 @@ class MergeQueue:
         self.control = worker.control
         self.queue = worker.queue
         self.log = worker.log
+        if not hasattr(worker, "_setup_held"):
+            worker._setup_held = {}                    # {repo: monotonic time}: a queue object lives for one pass only
+        self.held_setup: dict[str, float] = worker._setup_held
+
+    def _setup_holds(self, repo: str) -> bool:
+        return time.monotonic() < self.held_setup.get(repo, 0)
 
     # -- selection ---------------------------------------------------------------------------------------
     def open_corrections(self, repo: str) -> dict[str, list[str]]:
@@ -558,7 +565,7 @@ class MergeQueue:
     def run(self, repo: str) -> list[str]:
         """Merge what can be merged in `repo`. Returns log lines. Holds the repo's merge lease meanwhile, and only
         takes it when something is waiting to be merged (see `pending`)."""
-        if not self.pending(repo):
+        if self._setup_holds(repo) or not self.pending(repo):
             return []
         lease = f"merge/{repo.replace('/', '__')}"
         if not self.control.take_lease(lease, LEASE_S):
@@ -577,7 +584,7 @@ class MergeQueue:
                     msg = self._merge_one(clone, repo, base, rec)
                     done.append(msg)
                     self.log(msg)
-                    if lost.is_set() or not self.control.renew_lease(lease, LEASE_S):
+                    if lost.is_set() or self._setup_holds(repo) or not self.control.renew_lease(lease, LEASE_S):
                         break
         finally:
             self.control.drop_lease(lease)
@@ -655,7 +662,10 @@ class MergeQueue:
                     return self._failed(rec, head, "conflict",
                                         f"conflicts with {base} in: {', '.join(files[:8]) or '(see git)'}", card, files=files)
                 self.log(f"{key}: conflict only in generated files ({', '.join(resolved[:4])}); regenerating them")
-            stages = self._check(clone, card, repo, trusted, key=key)
+            waits = self._setup(clone, repo, base)
+            if isinstance(waits, str):
+                return f"{key}: not merged yet: {waits}"
+            stages = [waits] if waits else self._check(clone, card, repo, trusted, key=key)
             note = getattr(self.w, "_note_checks", None)     # a second opinion on this host (suspect.py, #68)
             if note:
                 note(clone, "HEAD", key, stages, "merge")
@@ -688,6 +698,31 @@ class MergeQueue:
                 continue                                   # someone pushed meanwhile: merge onto the new head
             return self._failed(rec, head, "push", why, card, stages=stages, heavy_passed=heavy_passed)
         return f"{key}: {base} kept moving; will try again next pass"
+
+    def _setup(self, clone: Path, repo: str, base: str, merged: bool = True) -> dict | str | None:
+        """The repo's setup (reposetup.py) in the clone, which was just cleaned. None when it passed. A failure is
+        tried once more, then on the base branch alone: when that fails too, the machine or the registry is at fault,
+        no card is, and the answer is a text saying so (the repo is left alone for HOLD_S). When only the merged
+        result fails (a lock file the merge broke), the answer is the failed stage, treated like a failed check."""
+        scope = self.w._merge_scope = ProcessScope()
+        bad = self.w.setup_checkout(repo, clone, scope)
+        if bad and not scope.stopped:
+            bad = self.w.setup_checkout(repo, clone, scope)
+        if not bad:
+            return None
+        if merged and not scope.stopped:
+            tested = self._git(clone, "rev-parse", "HEAD").stdout.strip()
+            try:
+                self._git(clone, "checkout", "-q", "-f", "--detach", f"origin/{base}")
+                self._git(clone, "clean", "-qfdx", "-e", ".foreman")
+                on_base = self.w.setup_checkout(repo, clone, scope)
+            finally:
+                self._git(clone, "checkout", "-q", "-f", "-B", "fm-merge", tested)
+            if not on_base and not scope.stopped:
+                return bad
+        self.held_setup[repo] = time.monotonic() + reposetup.HOLD_S
+        return (f"the setup of {repo} (`{bad['cmd']}`) fails on {base} as well, so this machine or the registry is at fault; "
+                f"trying again in {reposetup.HOLD_S // 60} minutes")
 
     def _live(self, key: str) -> bool:
         """A task that can still deliver: not merged, done, cancelled or superseded."""
@@ -1069,7 +1104,7 @@ class MainCheck:
         from datetime import datetime
         checks = full_checks(self.cfg) if full_check_here(self.cfg) else []   # `full_check_hosts`: not this machine's job
         why = self.due(repo, at) if checks else ""
-        if not why:
+        if not why or self.mq._setup_holds(repo):
             return None
         resolved, missing = self.w._resolve(checks)
         if missing:                                     # before touching the clone, and said once
@@ -1086,6 +1121,9 @@ class MainCheck:
                 head = self.mq._fetch(clone, base)
                 self.mq._git(clone, "checkout", "-q", "-f", "-B", "fm-main-check", f"origin/{base}")
                 self.mq._git(clone, "clean", "-qfdx", "-e", ".foreman")
+                waits = self.mq._setup(clone, repo, base, merged=False)
+                if waits:                                  # nothing was checked, so nothing is recorded: main is not red
+                    return f"full check on {repo} not run: {waits}"
                 scope = self.w._merge_scope = ProcessScope()
                 stages = verify.run_stages(resolved, clone, self.w.scrubbed_env(), {}, self.w.redact, scope=scope,
                                            gate=self.w._check_gate(scope))

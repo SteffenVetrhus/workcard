@@ -16,7 +16,7 @@ import shutil
 import socket
 from pathlib import Path
 
-from . import config, detect, ui
+from . import config, detect, reposetup, ui
 from .util import run
 
 SHORTHAND = re.compile(r"^[\w.-]+/[\w.-]+$")
@@ -106,7 +106,8 @@ def detect_repo(cwd=None, repos: list[str] | None = None) -> dict | None:
     mark = Path("ProjectSettings") / "ProjectVersion.txt"
     unity = (root / mark).exists() or any(root.glob(f"*/{mark.as_posix()}")) or any(root.glob(f"*/*/{mark.as_posix()}"))
     targets = next((cmd for name, cmd in PACKAGE_MANAGERS if (root / name).exists()), None)
-    return {"root": root, "kind": "unity" if unity else "other", "targets": targets}
+    return {"root": root, "kind": "unity" if unity else "other", "targets": targets,
+            "install": reposetup.install_command(root)}
 
 
 def defaults_block(kind: str | None, targets: str | None = None) -> str:
@@ -152,8 +153,27 @@ def toml_str(s) -> str:
     return json.dumps(str(s).replace("\\", "/"))
 
 
-def repos_block(repos: list[str]) -> str:
-    return "".join(f'\n[[repos]]\nname = "{r}"\nbase = "main"\n' for r in repos)
+def repos_block(repos: list[str], installs: dict[str, str] | None = None) -> str:
+    """`installs`: {repo: the command that installs its dependencies}, written as its `setup` (reposetup.py)."""
+    have = installs or {}
+    return "".join(f'\n[[repos]]\nname = "{r}"\nbase = "main"\n'
+                   + (f"setup = [{json.dumps(have[r])}]   # run in every fresh checkout before anything else\n"
+                      if r in have else "") for r in repos)
+
+
+def found_installs(repos: list[str], cwd=None) -> dict[str, str]:
+    """{repo: install command} for the repo whose checkout `work setup` runs in, when a lock file gives one away."""
+    for r in repos:
+        found = detect_repo(cwd, [r])
+        if found and found["install"]:
+            return {r: found["install"]}
+    return {}
+
+
+def say_installs(installs: dict[str, str], repos: list[str], say) -> None:
+    for r, cmd in installs.items():
+        if r in repos:
+            say(f"  {r}: each run starts with `{cmd}` (its lock file was found; change `setup` with work team edit)")
 
 
 def resolve_control(spec: str) -> str:
@@ -275,7 +295,7 @@ def update_worker_toml(path: Path, host: str | None, machine: dict, control_url:
 
 
 def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: str | None = None,
-                     kind: str | None = None, targets: str | None = None) -> None:
+                     kind: str | None = None, targets: str | None = None, installs: dict[str, str] | None = None) -> None:
     """Create team.toml when the control repo has none; an existing one only gets repos it lacks. `kind` ("unity",
     "other" or None) and `targets` choose the `[defaults]` table a new file starts with (defaults_block)."""
     import tomllib
@@ -285,11 +305,13 @@ def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: 
         reviewers = (f"reviewers = {json.dumps([login])}        # who may accept a verified commit (work accept); GitHub logins"
                      if login else
                      '# reviewers = ["<your GitHub login>"]   # nobody may accept yet: put your login here and remove the leading "# "')
-        text = TEAM_TEMPLATE.format(prefer=json.dumps(vendors or ["claude"]), reviewers=reviewers, repos=repos_block(repos),
+        text = TEAM_TEMPLATE.format(prefer=json.dumps(vendors or ["claude"]), reviewers=reviewers,
+                                    repos=repos_block(repos, installs),
                                     defaults=defaults_block(kind, targets))
         control.transact(lambda root: (root / config.TEAM_FILE).write_text(text, encoding="utf-8"),
                          "create team.toml")
         say(f"  created team settings ({config.TEAM_FILE} in the control repo)")
+        say_installs(installs or {}, repos, say)
         if kind == "unity":
             say("  [defaults] forbid protects Unity scenes, prefabs and art from agent edits (change it with work team edit)")
         elif kind == "other":
@@ -312,9 +334,10 @@ def ensure_team_file(control, vendors: list[str], repos: list[str], say, login: 
 
         def add(root):
             p = root / config.TEAM_FILE
-            p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + "\n" + repos_block(new), encoding="utf-8")
+            p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + "\n" + repos_block(new, installs), encoding="utf-8")
         control.transact(add, f"add repos {', '.join(new)}")
         say(f"  added {', '.join(new)} to team settings")
+        say_installs(installs or {}, new, say)
     else:
         say("  team settings found; using them")
 
@@ -391,7 +414,8 @@ def setup(control: str | None = None, repos: list[str] | None = None, host: str 
     targets = None
     if not (ctl.root / config.TEAM_FILE).exists():         # a new team: which files may agents never edit?
         kind, targets = team_kind(kind, repos, yes, ask, say)
-    ensure_team_file(ctl, machine["vendors"], repos, say, login=reviewer_login(cfg), kind=kind, targets=targets)
+    ensure_team_file(ctl, machine["vendors"], repos, say, login=reviewer_login(cfg), kind=kind, targets=targets,
+                     installs=found_installs(repos))
     cfg = config.load()
 
     q = make_queue(cfg)

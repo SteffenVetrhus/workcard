@@ -68,6 +68,7 @@ class RepoCfg:
     name: str                   # owner/repo
     url: str = ""               # clone url; defaults to https://github.com/<name>.git
     base: str = "main"
+    setup: list | None = None   # commands a fresh checkout needs (reposetup.py); None in worker.toml: the team's
 
     @property
     def clone_url(self) -> str:
@@ -343,7 +344,7 @@ class SettingsError(ValueError):
 def _repos(cfg: Config, entries, source) -> list[RepoCfg]:
     """The [[repos]] entries. 2026-11-28: a key RepoCfg does not have (`branch` for `base`) raised TypeError in every
     command on every machine. The key is ignored, an entry without a name is left out, and a warning names both."""
-    known = ("name", "url", "base")
+    known = ("name", "url", "base", "setup")
     out = []
     for r in entries if isinstance(entries, list) else [entries]:
         if not isinstance(r, dict):              # `repos = ["acme/app"]`: a string, not a table (2026-11-28: AttributeError)
@@ -425,7 +426,11 @@ def load(path: Path | None = None, strict: bool = True, team: dict | None = None
         if ignored:
             cfg.warnings.append(f"worker.toml sets {', '.join(ignored)} but the team file owns shared caps; "
                                 f"ignoring the machine values (edit them with `work team edit`)")
+        shared = {r.name.lower(): r.setup for r in cfg.repos}
         _apply(cfg, machine, skip=SHARED_ONLY, source=path)
+        for r in cfg.repos:                      # a machine's own [[repos]] list does not lose what the team's repo needs
+            if r.setup is None:
+                r.setup = shared.get(r.name.lower())
     else:
         _apply(cfg, machine, source=path)
     return cfg

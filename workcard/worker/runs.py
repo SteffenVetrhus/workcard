@@ -12,7 +12,7 @@ from .. import names
 from ..names import NOTE_PREFIXES
 from .. import affected, approval, artifacts, config, limits, mandate, metrics, money, questions, risk, standing, state, studio, unitycache, verify
 from .. import suspect, teamchecks, vendorhold
-from .. import testproof, testscope
+from .. import reposetup, testproof, testscope
 from ..adapters import RunContext
 from ..control import publish_claim
 from ..ledger import Ledger, format_summary
@@ -23,7 +23,7 @@ from ..runners import JobContext, get_runner
 from ..taskspec import Acceptance, TaskCard, body_notes, platform_key
 from ..util import (RUN_MARK_ENV, ProcessScope, RunStopped, excerpt, iso, kill_tree, match_any, read_json, run_mark, scopes_overlap, tail, write_json)
 from .briefs import scoped_rules
-from .common import (NOTES_COMMENT_CHARS, LandFirst, LeaseLost, PreflightFailed, Running, SKILL_MAX_CHARS, SubmitFailed,
+from .common import (NOTES_COMMENT_CHARS, LandFirst, LeaseLost, PreflightFailed, Running, SKILL_MAX_CHARS, SetupFailed, SubmitFailed,
                      VendorLimited, _is_link, agent_text, fresh_dir, new_run_id)
 from .session_results import names_missing_path
 
@@ -146,13 +146,16 @@ class RunsMixin:
             except Exception as e:
                 self.log(self.redact(f"{issue.key}: could not publish the claim (the reconciler projects it): "
                                      f"{type(e).__name__}: {e}"))
+            self._setup_run(r, wt, meta["code_repo"])
             if card.type == "agent" and self.preflight_enabled(card):
                 self._preflight(issue, card, r, wt, base_sha)
             if card.type == "job":
                 job = self._run_job(card, wt, run_dir, r)
             else:
                 job = None
-                extra = "\n\n".join(x for x in (r.built_on, r.integration, self._retry_context(issue),
+                extra = "\n\n".join(x for x in (r.built_on, r.integration, "" if getattr(self.adapters.get(r.vendor), "remote", False)
+                                                 else reposetup.brief(self.setup_steps(meta["code_repo"])),
+                                                 self._retry_context(issue),
                                                  self._skills_text(issue, card, wt), self._rules_text(card, wt)) if x)
                 self._run_agent(issue, card, r, wt, run_dir, led,
                                 build_prompt(led.meta, prev, body_notes(issue.body), extra,
@@ -166,6 +169,8 @@ class RunsMixin:
                 self._submit(issue, r, led, "blocked", {"blocked_reason": "lease lost"})
         except PreflightFailed as e:
             self._block_on_preflight(issue, card, r, led, e)
+        except SetupFailed as e:
+            self._block_on_setup(issue, card, r, led, wt, e)
         except VendorLimited as e:
             self._give_back_limited(issue, card, r, led, wt, e.hit)
         except LandFirst as e:
@@ -211,6 +216,53 @@ class RunsMixin:
                 self._warm_taken.discard(slot)                           # keep the checkout warm ...
                 if r.lost:                                                # ... unless it holds a stale generation's
                     self._warm_quarantine.add(slot)                       # work: never wipe that (restart clears)
+
+    # -- the repository's setup steps (reposetup.py) --------------------------------------------------------------
+    def setup_steps(self, repo: str) -> list[Acceptance]:
+        """This machine's commands for the repo's `setup`; a step with no command for this OS is left out."""
+        return self._resolve(reposetup.steps(self.cfg, repo))[0]
+
+    def setup_checkout(self, repo: str, wt: Path, scope: ProcessScope, r: Running | None = None) -> dict | None:
+        """Run the repo's setup in `wt`. None when it passed or there is none, else the stage that failed."""
+        steps = self.setup_steps(repo)
+        if not steps:
+            return None
+        started = time.monotonic()
+        bad = reposetup.run(steps, wt, self.scrubbed_env(r), self._git, self.redact, scope,
+                            log=lambda m: self.log(f"{r.key if r else repo}: {m}"))
+        if bad is None:
+            self.log(f"{r.key if r else repo}: set up in {time.monotonic() - started:.0f}s ({', '.join(a.cmd for a in steps)})")
+        return bad
+
+    def _setup_run(self, r: Running, wt: Path, code_repo: str) -> None:
+        bad = self.setup_checkout(code_repo, wt, r.procs, r)
+        if r.lost:
+            raise LeaseLost()
+        if bad:
+            raise SetupFailed(bad)
+
+    def _block_on_setup(self, issue: Issue, card: TaskCard, r: Running, led, wt: Path, e: SetupFailed) -> None:
+        """Blocked as tooling: not counted toward max_attempts, and sent again by `_retry_tooling`, since a registry
+        that did not answer is the usual cause."""
+        reason = self.redact(reposetup.reason(e.stage, self.cfg.host))
+        self.log(f"{issue.key}: {e}")
+        if not self._submit(issue, r, led, "blocked", {
+                "blocked_reason": reason, "failed_checks": None,
+                "tooling": {"kind": "setup", "refusals": [], "reason": reason}}):
+            return
+        try:
+            self._comment(issue.repo, issue.number, (
+                f"### Workcard run `{r.run_id}` (generation {r.generation}): ❌ blocked before the agent started\n{reason}.\n\n"
+                f"<details><summary>Output of <code>{e.stage['cmd']}</code></summary>\n\n```\n"
+                f"{tail(e.stage.get('tail') or '', 30)}\n```\n</details>"))
+            self.queue.set_state(issue.repo, issue.number, "blocked")
+            r.final_state = "blocked"
+        except Exception as e2:
+            self.log(f"could not publish the failed setup of {issue.key} (the reconciler will project it): {e2}")
+        try:
+            self._triage_spent_tooling(issue, card, r, wt, reason)
+        except Exception as e2:
+            self.log(self.redact(f"{issue.key}: triage of the failed setup failed: {type(e2).__name__}: {e2}"))
 
     # -- pre-flight: a check that already fails on the base blocks the card before any tokens are spent -----------
     def preflight_enabled(self, card: TaskCard) -> bool:
