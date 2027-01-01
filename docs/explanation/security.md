@@ -49,6 +49,7 @@ A person's command:
 | Command | What it approves |
 |---|---|
 | `work approve <n>` | The proposed size S and M cards under that issue, and, after you confirmed each change, cards edited since their approval. The `foreman_approve` MCP tool does the same after you say yes in the app. |
+| `work do` | The card an agent drafted, after the command showed it and you answered `y`, when it is size S or M. Without a terminal it approves nothing. With people configured, only when you may release that team's cards. |
 | `work task new` | The card it files, when the card is size S or M and you did not pass `--state proposed`. With people configured, only when you may release that team's cards. |
 | `work mandate approve` | Every runnable card of a milestone at its current text, and later the corrections filed under that mandate. The dashboard's milestone approval does the same. |
 | `work correct` | The correction it files. When the commit already has a correction that has not started, your finding is added to that correction, and your command approves the new text where no mandate and no automatic rule does. |

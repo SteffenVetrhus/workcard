@@ -151,7 +151,24 @@ names a trap that wastes a run. See [Warnings](#warnings).
 
 ### 5. File the card
 
-Use one of two ways.
+Use one of three ways.
+
+**With `work do`.** Say what you want, inside a checkout of the repo, and skip steps 1 to 4:
+
+```bash
+work do "fix the flaky login test"
+```
+
+An agent reads the repository without changing it and drafts the card: goal, checks, scope, size and budget.
+The command prints all of it and asks. Read the checks: they will run on your machines.
+
+- `y` files the card. Size S or M is approved with it, so a worker may start at once. Size L or larger is filed
+  proposed, to be split with `work plan`.
+- `n`, or Enter, files nothing.
+- Anything else is taken as what to change (`also cover logout`), and you get a new draft.
+
+The first vendor in `prefer` drafts; `--vendor` picks another. Without a terminal to ask you on, the card is
+filed proposed and waits for `work approve`. The draft costs one short agent session, which no budget limits.
 
 **With `work task new`.** Pass the fields as flags. Repeat `--accept`, `--paths`, `--forbid`, `--caps`
 and `--depends` for several values.

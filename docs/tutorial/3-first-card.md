@@ -110,6 +110,9 @@ created demo/ashen-marsh#7 [S] fm:ready
 The card is a GitHub issue with the label `fm:ready`. Because you typed the command yourself, a card of size S
 or M is approved at once. The warning is harmless here: with no teams configured, every card comes to you.
 
+> **The short way.** From now on, `work do "add slugify"` inside your checkout does this step for you: an agent
+> drafts the card, you read it and answer `y`. Write this first one by hand to see what a card holds.
+
 > **Editing a card.** Approval covers the exact text of the issue. If you edit the issue afterwards, workers
 > refuse it until you run `work approve <n>` again.
 

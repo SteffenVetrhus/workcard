@@ -109,7 +109,7 @@ Workcard automates the middle and leaves the ends to people.
 
 | Decision | Who | Command |
 |---|---|---|
-| What to build | You | `/work-breakdown` in an agent app, or `work task new` |
+| What to build | You | `work do`, `/work-breakdown` in an agent app, or `work task new` |
 | Whether a plan may run | You | `work approve`, or `work mandate approve` for a whole milestone |
 | Whether a result is right | A listed reviewer, or a team's lead within its risk level | `work accept --sha` |
 | Whether it lands | You, or the merge queue if you turn it on | a normal merge |
