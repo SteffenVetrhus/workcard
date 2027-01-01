@@ -277,21 +277,22 @@ class WorkspaceMixin:
         None when nothing was integrated (then base..HEAD is the run's change)."""
         if not shas:
             return None
-        own = set(self._git(wt, "diff", "--name-only", f"{base}..{head}", check=False).stdout.splitlines())
+        own = set(self._changed_files(wt, base, head))
         for sha in shas:
-            own &= set(self._git(wt, "diff", "--name-only", f"{sha}..{head}", check=False).stdout.splitlines())
+            own &= set(self._changed_files(wt, sha, head))
         return sorted(own)
 
     def _binary_violations(self, card: TaskCard, wt: Path, base: str, integrated: list[str] | None = None) -> list[str]:
         """Files changed on this branch that the team forbids by default (scenes, prefabs, art)
         and the card did not allow. Agent tasks only: jobs such as a lightmap bake declare
-        `allow_binary` for what they produce. Files that came in unchanged from an integrated commit are not counted."""
+        `allow_binary` for what they produce. Files that came in unchanged from an integrated commit are not counted.
+        Moving a forbidden file changes it: the path it left counts too (it was missed until 2027-01-01)."""
         forbid = (self.cfg.defaults or {}).get("forbid", [])
         if not forbid:
             return []
         changed = self._own_changes(wt, base, integrated or [])
         if changed is None:
-            changed = self._git(wt, "diff", "--name-only", f"{base}..HEAD", check=False).stdout.splitlines()
+            changed = sorted(self._changed_files(wt, base, "HEAD"))
         return [f for f in changed if match_any(f, forbid) and not match_any(f, card.allow_binary)
                 and not match_any(f, self.derived)]
 

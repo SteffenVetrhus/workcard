@@ -373,6 +373,34 @@ def test_files_brought_in_unchanged_by_an_integration_are_not_the_runs_change(wo
     assert sorted(w._binary_violations(card, repo, base)) == ["own.png", "tex.png"]   # the old behaviour
 
 
+@pytest.mark.parametrize("integrated", [False, True])
+def test_moving_or_renaming_a_forbidden_file_counts_as_changing_it(world, tmp_path, integrated):
+    """2027-01-01: git lists a move by its new path only, and quotes a name such as blå.png; both passed the check."""
+    from tests.conftest import git
+    cfg, q, ctl, w = world
+    repo = tmp_path / "r"
+    (repo / "art").mkdir(parents=True)
+    git("init", "-q", "-b", "main", cwd=repo)
+    commit = lambda msg: (git("add", "-A", cwd=repo), git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", msg, cwd=repo))
+    (repo / "art" / "hero.png").write_bytes(b"\x89PNG " + b"hero " * 200)
+    (repo / "art" / "blå.png").write_bytes(b"\x89PNG blue")
+    (repo / "code.py").write_text("x = 1\n")
+    commit("base")
+    base = up = git("rev-parse", "HEAD", cwd=repo).stdout.strip()
+    if integrated:
+        (repo / "code.py").write_text("x = 2\n")
+        commit("upstream")
+        up = git("rev-parse", "HEAD", cwd=repo).stdout.strip()
+    (repo / "art" / "hero.png").rename(repo / "hero.bak")                  # out of reach of the pattern
+    (repo / "art" / "blå.png").write_bytes(b"\x89PNG darker blue")
+    commit("the run's change")
+    cfg.defaults = {"forbid": ["art/**", "**/*.png"]}
+    check = lambda **kw: w._binary_violations(TaskCard(goal="tidy the art folder", acceptance=["true"], **kw), repo, base,
+                                              [up] if integrated else None)
+    assert sorted(check()) == ["art/blå.png", "art/hero.png"]
+    assert check(allow_binary=["art/**"]) == []                            # the card may still allow it
+
+
 # -- 5. the failing output keeps the failure, not the warnings after it -----------------------------------------------
 def test_excerpt_keeps_the_failed_test_ahead_of_a_warning_trailer():
     from workcard.util import excerpt

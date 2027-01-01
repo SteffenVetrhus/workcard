@@ -72,6 +72,9 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   folder exists. Run `work integrate repo` again to update a repo's `AGENTS.md`. (#6)
 
 ### Fixed
+- The check for files the team forbids (`[defaults] forbid`) missed a file moved or renamed to a path no pattern
+  matches, and any file with a letter such as `å` in its name. Both now block the card, unless `allow_binary` lists the
+  path the file had.
 - A reconcile pass no longer puts an old label back on a card another machine has just moved on. It read every record
   when it started and wrote the labels when it ended, so a card verified by another machine in between got
   `fm:claimed` written over `fm:verified` until the next pass. The state is now read again before a label is written.
