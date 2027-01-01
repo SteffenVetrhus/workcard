@@ -666,11 +666,11 @@ class RunsMixin:
                 or scopes_overlap(list(s.when), paths) or any(match_any(p, list(s.when)) for p in paths)]
 
     def _touched(self, wt: Path, base_sha: str) -> list[str]:
-        """Files this run has changed so far: committed on the branch, staged, unstaged or new."""
-        committed = self._git(wt, "diff", "--name-only", f"{base_sha}..HEAD", check=False).stdout.splitlines()
-        pending = [l[3:].strip().strip('"') for l in
-                   self._git(wt, "status", "--porcelain", "--untracked-files=all", check=False).stdout.splitlines()
-                   if not (l.startswith("??") and names.in_run_folder(l[3:].strip().strip('"')))]   # the run's own files
+        """Files this run has changed so far: committed on the branch, staged, unstaged or new (both sides of a move)."""
+        committed = affected.changed_paths(self._git, wt, base_sha, "HEAD") or []
+        pending = [l[3:] for l in self._git(wt, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all",
+                                            check=False).stdout.split("\0")
+                   if not (l.startswith("??") and names.in_run_folder(l[3:]))]                      # the run's own files
         return [p.replace("\\", "/") for p in [*committed, *pending] if p]
 
     def effective_card(self, card: TaskCard) -> dict:

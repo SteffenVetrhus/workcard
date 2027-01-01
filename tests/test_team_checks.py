@@ -182,3 +182,54 @@ def test_the_merge_queue_runs_the_teams_checks_for_the_files_the_commit_changes(
     mergeq.MergeQueue(w).run("acme/app")
     assert w.control.task(key)["state"] == "merged", w.control.task(key)
     assert (env.tmp / "drives.txt").read_text() == "xx" and not (env.tmp / "docs.txt").exists()   # once more, on the merged result
+
+
+# -- a moved file, and a name git quotes (2027-01-01) ------------------------------------------------------------------
+@pytest.fixture
+def moved(tmp_path):
+    """A merge whose incoming side moved apps/cart.txt out of apps/ and changed docs/blå.md, as the merge queue has it."""
+    from tests.conftest import git
+    repo = tmp_path / "clone"
+    (repo / "apps").mkdir(parents=True)
+    (repo / "docs").mkdir()
+    (repo / "lib").mkdir()
+    ids = ("-c", "user.name=t", "-c", "user.email=t@t")
+    git("init", "-q", "-b", "main", cwd=repo)
+
+    def commit(msg):
+        git("add", "-A", cwd=repo)
+        git(*ids, "commit", "-q", "-m", msg, cwd=repo)
+    (repo / "apps" / "cart.txt").write_text("line\n" * 50)
+    (repo / "docs" / "blå.md").write_text("a\n", encoding="utf-8")
+    commit("base")
+    git("checkout", "-q", "-b", "card", cwd=repo)
+    (repo / "apps" / "cart.txt").rename(repo / "lib" / "cart.txt")
+    (repo / "docs" / "blå.md").write_text("b\n", encoding="utf-8")
+    commit("the card")
+    git("checkout", "-q", "main", cwd=repo)
+    git(*ids, "merge", "-q", "--no-ff", "--no-edit", "card", cwd=repo)
+    return repo
+
+
+WHENS = [{"cmd": "git --version", "when": ["apps/**"]}, {"cmd": "git status", "when": ["docs/*.md"]}, {"cmd": "false", "when": ["web/**"]}]
+
+
+def test_the_merge_queue_sees_where_a_file_was_moved_from_and_every_name(tmp_path, moved):
+    w = worker(tmp_path, WHENS)
+    c = TaskCard(goal="move the cart out of the app", scope={"paths": ["**"]}, acceptance=["git log -1"])
+    stages = mergeq.MergeQueue(w)._check(moved, c, "acme/app")
+    assert [st["cmd"] for st in stages] == ["git log -1", "git --version", "git status"]
+    assert all(st["status"] == "passed" for st in stages)
+
+
+def test_the_cards_own_run_sees_the_same_files(tmp_path, moved):
+    from workcard import affected
+    w = worker(tmp_path, WHENS)
+    want = ["apps/cart.txt", "docs/blå.md", "lib/cart.txt"]
+    assert affected.changed_paths(w._git, moved, "HEAD^1", "HEAD") == want
+    assert affected.changed_paths(w._git, moved, "nope", "HEAD") is None           # git cannot tell: the scope decides
+    assert sorted(w._touched(moved, "HEAD^1")) == want                             # which generate steps run
+    from tests.conftest import git
+    git("mv", "lib/cart.txt", "lib/kurv å.txt", cwd=moved)                         # staged, not committed
+    (moved / "docs" / "ny ø.md").write_text("n\n", encoding="utf-8")
+    assert set(w._touched(moved, "HEAD^1")) >= {"lib/cart.txt", "lib/kurv å.txt", "docs/ny ø.md"}

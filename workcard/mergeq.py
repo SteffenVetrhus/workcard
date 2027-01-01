@@ -92,7 +92,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import approval, mergegate, reposetup, state, testscope, verify
+from . import affected, approval, mergegate, reposetup, state, testscope, verify
 from .names import card_env
 from .util import ProcessScope, iso, match_any, read_json, run, tail, write_json
 
@@ -739,7 +739,7 @@ class MergeQueue:
             return []
         if not all(match_any(f, derived) for f in files):
             return []
-        changed = self._git(clone, "diff", "--name-only", "HEAD", "MERGE_HEAD", check=False).stdout.splitlines()
+        changed = affected.changed_paths(self._git, clone, "HEAD", "MERGE_HEAD") or []
         if not self.w.generate_steps(card, [*card.scope.paths, *changed]):
             return []                                      # nothing would rebuild them: a person must resolve it
         for f in files:
@@ -831,8 +831,8 @@ class MergeQueue:
         if card is None:
             return [{"cmd": "(card unreadable)", "status": "failed",
                      "tail": getattr(self, "_card_why", "") or "the task's card could not be parsed"}]
-        changed = self._git(clone, "diff", "--name-only", "HEAD^1", "HEAD", check=False).stdout.splitlines()
-        gen_steps, _ = self.w._resolve(self.w.generate_steps(card, [*card.scope.paths, *changed]))
+        changed = affected.changed_paths(self._git, clone, "HEAD^1", "HEAD")      # None: the card's scope decides
+        gen_steps, _ = self.w._resolve(self.w.generate_steps(card, [*card.scope.paths, *(changed or [])]))
         checks, missing = self.w.resolve_checks(card, changed=changed)     # the team's checks for these files too
         if missing:
             return [{"cmd": ", ".join(missing), "status": "failed", "tail": f"no command for {self.w.platform}"}]

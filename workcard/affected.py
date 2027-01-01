@@ -122,11 +122,12 @@ def wanted(cfg, card) -> bool:
 
 
 def changed_paths(git, wt: Path, base: str, head: str) -> list[str] | None:
-    """The card's own changes (both sides of a rename), or None when git cannot tell."""
-    p = git(wt, "diff", "--name-only", "--no-renames", f"{base}..{head}", check=False)
+    """The card's own changes (both sides of a rename), or None when git cannot tell. `-z`: without it git quotes a name
+    such as blå.ts, which then matches no glob."""
+    p = git(wt, "diff", "--name-only", "--no-renames", "-z", base, head, check=False)
     if p.returncode != 0:
         return None
-    return sorted({line.strip().replace("\\", "/") for line in p.stdout.splitlines() if line.strip()})
+    return sorted({name.replace("\\", "/") for name in p.stdout.split("\0") if name})
 
 
 # -- commands -----------------------------------------------------------------------------------------------------
