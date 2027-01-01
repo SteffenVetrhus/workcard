@@ -206,6 +206,10 @@ reasons under `director`.
 
 "Director" here means a person: the team's owners when it has any, otherwise the director.
 
+To see what a lead would accept before you let it, set `trial = true` on the team: it reviews as usual and
+accepts nothing. [Work alone with a reviewing agent](work-alone.md#2-read-the-trial) shows how to read
+the result; it works the same for any team.
+
 A team with `accept = "high"` and an empty `require_reviews` is refused when you save, with
 `accept = "high" needs at least one entry in require_reviews (a second reader, e.g. ["independent"])`.
 A `team.toml` that already holds one makes `work doctor` fail, and that lead accepts at most medium.

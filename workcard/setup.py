@@ -443,6 +443,7 @@ def setup(control: str | None = None, repos: list[str] | None = None, host: str 
     say("\n" + ui.step("Health check"))
     results = checks(cfg)
     say(render(results))
-    say("\nNext: open Claude Code or Codex and type  /work-breakdown <what you want built>\n"
+    say("\nNext: in your checkout,  work do \"<a small thing you want done>\"\n"
+        "      or open Claude Code or Codex and type  /work-breakdown <what you want built>\n"
         "      or try the whole flow locally first:  work demo")
     return 1 if any(c.status == FAIL for c in results) else 0

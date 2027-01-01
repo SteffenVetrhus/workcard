@@ -317,7 +317,7 @@ def test_preset_files_ship_with_the_package():
     root = pathlib.Path(presets.__file__).parent
     data = tomllib.loads((root.parent / "pyproject.toml").read_text(encoding="utf-8"))
     assert "presets/*.toml" in data["tool"]["setuptools"]["package-data"]["workcard"]
-    assert {p.stem for p in (root / "presets").glob("*.toml")} == {"game-studio", "kanban-team"}
+    assert {p.stem for p in (root / "presets").glob("*.toml")} == {"game-studio", "kanban-team", "solo"}
 
 
 # -- validation and identity --------------------------------------------------------------------------------------

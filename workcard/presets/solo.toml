@@ -1,0 +1,23 @@
+# Preset "solo": one person, no team. Every result gets one review from an agent that did not build it, and a trial
+# shows what the lead would have accepted on its own before you let it.
+#
+# For a team.toml without teams: `work studio apply --preset solo` adds the one below, for every card of every repo.
+# $builder is the first vendor in `prefer`; $reviewer is the next one of another kind, or $builder when there is none.
+#
+# End the trial when you agree with it (`work stats --reviews` compares): work team set teams.solo.trial false
+
+[preset]
+summary = "one person: an agent reviews every result; a trial shows what it would accept before you let it"
+
+[new_team]                         # only when team.toml has no team
+id = "solo"
+title = "Solo"
+paths = ["**"]
+lead = "$reviewer"                 # reviews low-risk work, the only work it may accept
+accept = "low"
+trial = true                       # it accepts nothing yet: you decide, and see what it would have done
+require_reviews = ["independent"]
+
+[reviews_defaults.independent]     # set only where team.toml has none
+vendor = "$reviewer"
+min_tier = "medium"                # below that the lead's review is the one review

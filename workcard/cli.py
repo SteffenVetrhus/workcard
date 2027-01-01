@@ -533,7 +533,7 @@ def _studio_apply_preset(cfg, control, name: str, yes: bool) -> None:
     import tomllib
     from . import presets, studio
     try:
-        preset = presets.load(name)
+        preset = presets.for_vendors(presets.load(name), cfg.prefer or cfg.vendors, cfg.adapters)
     except KeyError as e:
         raise SystemExit(str(e.args[0]))
     control.refresh()
@@ -548,7 +548,7 @@ def _studio_apply_preset(cfg, control, name: str, yes: bool) -> None:
     if bad:
         raise SystemExit("not applied:\n  " + "\n  ".join(bad))
     print(f"Preset {name}: {presets.summary(preset)}")
-    if not data.get("teams"):
+    if not after.get("teams"):
         print("note: team.toml has no [teams.*] yet, so only [studio] changes; add teams, then apply it again")
     changes = presets.changes(data, after)
     if not changes:
@@ -559,6 +559,10 @@ def _studio_apply_preset(cfg, control, name: str, yes: bool) -> None:
         print(f"  {line}")
     for w in studio.people_warnings(after):
         print(f"warning: {w}")
+    new, reviewer = preset.get("new_team") or {}, ((after.get("reviews") or {}).get("independent") or {}).get("vendor")
+    if new and not data.get("teams") and reviewer == (cfg.prefer or cfg.vendors or ["claude"])[0]:
+        print(f"note: {reviewer} both builds and reviews: `prefer` names no agent of another kind. Each review is a new session "
+              "that did not build the change, but another vendor sees more")
     need = presets.need_owners(after)
     if need:
         print(f"still needed: owners = [\"<login>\", ...] on {', '.join(need)} (a preset never names people); "
@@ -2050,6 +2054,10 @@ def cmd_stats(a):
         from .reviewvalue import lines, review_value
         print()
         print("\n".join(lines(review_value(control.tasks(), results, control.lead_runs()))))
+        from .reviewvalue import trial_lines, trial_value
+        from .studio import teams
+        for line in trial_lines(trial_value(control.tasks()), {t.id: t.name for t in teams(cfg).values() if t.trial}):
+            print(line)
 
 
 def _stats_by(by: str, results: list[dict]) -> None:
@@ -2621,7 +2629,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("stats", help="pass rate and calibrated budgets from past runs")
     s.add_argument("--by", choices=["feature", "milestone"], help="cost per feature, or cost and forecast per milestone")
     s.add_argument("--reviews", action="store_true",
-                   help="what each review role catches per risk tier, and what it costs")
+                   help="what each review role catches per risk tier, and what it costs; for a team with `trial`, what its lead "
+                        "would have accepted and what you decided")
     s.set_defaults(fn=cmd_stats)
 
     s = sub.add_parser("budget", help="[agent] show budget used in this run")

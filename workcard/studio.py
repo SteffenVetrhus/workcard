@@ -52,6 +52,7 @@ class Team:
     require_reviews: list[str] = field(default_factory=list)
     risk: dict = field(default_factory=dict)
     owners: list[str] = field(default_factory=list)      # the people who run this team (people.py), GitHub logins
+    trial: bool = False                                  # the lead accepts nothing yet; what it would have is recorded
     review_min_tier: dict = field(default_factory=dict)  # {role: tier} from `[reviews.<role>] min_tier` (reviews_for)
 
     @property
@@ -110,7 +111,7 @@ def teams(cfg) -> dict[str, Team]:
                         risk=dict(t.get("risk") or {}) if isinstance(t.get("risk"), dict) else {},
                         owners=[str(x).strip() for x in t.get("owners") or [] if isinstance(x, str) and x.strip()]
                         if isinstance(t.get("owners"), list) else [],
-                        review_min_tier=min_tier)
+                        trial=t.get("trial") is True, review_min_tier=min_tier)
     return out
 
 
@@ -142,6 +143,10 @@ def problems(data: dict) -> list[str]:
         out += login_problems(f"[teams.{tid}] owners", t.get("owners"))
         if "accept" in t and str(t["accept"]).lower() not in ACCEPT_LEVELS:
             out.append(f"[teams.{tid}] accept = {t['accept']!r} is not a level (use {', '.join(ACCEPT_LEVELS)})")
+        if not isinstance(t.get("trial", False), bool):
+            out.append(f"[teams.{tid}] trial = {t['trial']!r} must be true or false")
+        elif t.get("trial") and not (t.get("lead") and t.get("accept")):      # accept = "none" written out is a choice
+            out.append(f"[teams.{tid}] trial = true shows what the lead would accept: it needs a `lead` and an `accept` level")
         out += risk_mod.limit_problems(f"[teams.{tid}.risk]", t.get("risk"))
         if str(t.get("accept", "")).lower() == "high" and not t.get("require_reviews"):
             out.append(f"[teams.{tid}] accept = \"high\" needs at least one entry in require_reviews (a second reader, "
@@ -256,6 +261,8 @@ def team_for(cfg, labels: list[str] | None, card) -> Team | None:
                                                            for p in scope)]
         if len(matched) >= 1:
             return max(matched, key=lambda t: sum(match_any(p, t.paths) for p in scope))
+    elif scope and (whole := [t for t in candidates if "**" in t.paths]):
+        return whole[0]                            # a card for the whole repository: the team that owns all of it
     return by_lane[0] if by_lane else None
 
 
@@ -266,12 +273,20 @@ def handed_to_person(cfg, rec: dict | None) -> str:
     team = teams(cfg).get(rec.get("team") or "")
     assessed = rec.get("risk") or {}
     may = team.may_accept(assessed.get("tier"), assessed) if team and assessed.get("tier") else None
+    if team and team.trial and rec.get("state") == "verified" and on_trial(rec):
+        return f"the {team.name} lead is on trial: a person accepts"
     return state.handed_to_person(rec, lead_may_accept=may)
 
 
 def live_holds(cfg, rec: dict | None) -> dict:
     """What a task reserves against other cards right now (state.live_holds): a parked card frees its groups."""
     return state.live_holds(rec, handed_to_person(cfg, rec))
+
+
+def on_trial(rec: dict | None) -> dict | None:
+    """The record that a lead on trial would have accepted the verified commit, if it is there."""
+    sha = ((rec or {}).get("verified") or {}).get("sha")
+    return next((t for t in (rec or {}).get("trial") or [] if sha and t.get("sha") == sha), None)
 
 
 def lead_identity(team: Team) -> str:
@@ -360,6 +375,10 @@ def _decision(cfg, rec: dict, lookup, corrections: dict | None = None, dead=()) 
         return out
     if state.stale_inputs(rec, lookup):
         out["why"] = "an upstream it was built on moved (rebuild first)"
+        return out
+    if team.trial:
+        out.update(why=f"on trial: the {team.name} lead would have accepted this ({tier} risk, its review passed); you decide",
+                   would_accept=True)
         return out
     out.update(owner="lead", why=f"{tier} risk, lead passed: accepted in the {team.name} team's name", accept=True)
     return out

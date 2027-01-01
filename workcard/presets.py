@@ -11,10 +11,14 @@ hand, and the same code reads them. A preset file (workcard/presets/<name>.toml)
     [team]                               # keys set on every existing [teams.<id>]
     [team_defaults]                      # keys set on every existing team that has none
     [team_at_least]                      # accept = "medium": raised to this level where it is lower, never lowered
+    [new_team]                           # the team a team.toml without any gets: `id`, and its keys
+    [reviews_defaults.<role>]            # [reviews.<role>] keys set only where team.toml has none
 
-The overlay edits team.toml line by line, so your comments and every other table stay as they are. It never adds
-or removes a team, and never touches a team's title, mission, lanes, paths, skills or owners: a preset never names
-people. The result is parsed again and compared with what was meant; anything that did not land is refused.
+`$builder` and `$reviewer` in the last two stand for vendors of this team.toml (for_vendors).
+
+The overlay edits team.toml line by line, so your comments and every other table stay as they are. It never removes a
+team, adds one only where there is none ([new_team]), and never touches a team's title, mission, lanes, paths, skills
+or owners: a preset never names people. The result is parsed again and compared with what was meant; anything that did not land is refused.
 """
 from __future__ import annotations
 
@@ -22,7 +26,7 @@ import re
 import tomllib
 from importlib import resources
 
-SECTIONS = ("studio", "studio_defaults", "team", "team_defaults", "team_at_least")
+SECTIONS = ("studio", "studio_defaults", "team", "team_defaults", "team_at_least", "new_team", "reviews_defaults")
 LEVELS = ("none", "low", "medium", "high")                 # studio.ACCEPT_LEVELS, the only key team_at_least takes
 NEVER = ("title", "mission", "lanes", "paths", "skills", "owners", "high_risk")   # what a preset may not set on a team
 
@@ -54,6 +58,9 @@ def load(name: str) -> dict:
     for sec in ("team", "team_defaults"):
         bad += [f"{sec}.{k}" for k in data.get(sec) or {} if k in NEVER]
     bad += [f"team_at_least.{k}" for k, v in (data.get("team_at_least") or {}).items() if k != "accept" or v not in LEVELS]
+    if data.get("new_team") is not None and not _BARE.match(str(data["new_team"].get("id") or "")):
+        bad.append("new_team.id")
+    bad += ["new_team.owners"] if "owners" in (data.get("new_team") or {}) else []
     if bad:
         raise KeyError(f"preset {name!r} is malformed: {', '.join(bad)}")
     data.setdefault("preset", {})["name"] = name
@@ -62,6 +69,33 @@ def load(name: str) -> dict:
 
 def summary(preset: dict) -> str:
     return str((preset.get("preset") or {}).get("summary") or "")
+
+
+def for_vendors(preset: dict, vendors: list[str], adapters: dict | None = None) -> dict:
+    """The preset with `$builder` and `$reviewer` replaced: the first vendor, and the first one after it of another kind
+    that runs on the machine itself (a cloud session costs money nobody agreed to here); the builder when there is none."""
+    def kind(v: str) -> str:
+        return str(((adapters or {}).get(v) or {}).get("kind") or v)
+    builder = (vendors or ["claude"])[0]
+    reviewer = next((v for v in vendors or [] if kind(v) not in (kind(builder), "cloud", "managed")), builder)
+
+    def put(x):
+        if isinstance(x, dict):
+            return {k: put(v) for k, v in x.items()}
+        return {"$builder": builder, "$reviewer": reviewer}.get(x, x) if isinstance(x, str) else x
+    return {k: put(v) if k in ("new_team", "reviews_defaults") else v for k, v in preset.items()}
+
+
+def _new_team(data: dict, preset: dict) -> tuple[str, dict] | None:
+    """(id, keys) of the team the preset adds to this team.toml, or None. ValueError when it has other teams already."""
+    spec = dict(preset.get("new_team") or {})
+    if not spec:
+        return None
+    tid, have = spec.pop("id"), list(data.get("teams") or {})
+    if have and tid not in have:
+        raise ValueError(f"this preset is for a team.toml without teams, and yours has {', '.join(have)}. To see what the lead "
+                         f"of one would accept before you let it: work team set teams.{have[0]}.trial true")
+    return None if have else (tid, spec)
 
 
 # -- the overlay -----------------------------------------------------------------------------------------------------
@@ -195,6 +229,14 @@ def overlay(current: str, preset: dict) -> str:
         for key, value in (preset.get("team_at_least") or {}).items():
             if _rank(team.get(key)) < _rank(value):
                 lines = _set(lines, _team_header(tid), key, value, tag)
+    added = _new_team(data, preset)
+    if added:
+        for key, value in added[1].items():
+            lines = _set(lines, _team_header(added[0]), key, value, tag)
+    for role, keys in (preset.get("reviews_defaults") or {}).items():
+        if role not in (data.get("reviews") or {}):
+            for key, value in keys.items():
+                lines = _set(lines, f"reviews.{role}", key, value, tag)
     out = "\n".join(lines).rstrip("\n") + "\n"
     try:
         parsed = tomllib.loads(out)
@@ -218,6 +260,11 @@ def _prove(before: dict, after: dict, preset: dict) -> None:
     wrong += [f"[studio] {k}" for k, v in (preset.get("studio_defaults") or {}).items()
               if st.get(k) != (st0[k] if k in st0 else v)]
     t0, t1 = before.get("teams") or {}, after.get("teams") or {}
+    added = _new_team(before, preset)
+    if added:
+        t0 = {added[0]: added[1]}
+        if t1 != t0:
+            wrong.append(f"[teams.{added[0]}]")
     if set(t0) != set(t1):
         wrong.append("the list of teams")
     for tid, team in t1.items():
@@ -229,6 +276,8 @@ def _prove(before: dict, after: dict, preset: dict) -> None:
                   if _rank(team.get(k)) != max(_rank(was.get(k)), _rank(v))]
         wrong += [f"[teams.{tid}] {k}" for k in NEVER if team.get(k) != was.get(k)]
     rest0 = {k: v for k, v in before.items() if k not in ("studio", "teams")}
+    if preset.get("reviews_defaults"):
+        rest0["reviews"] = {**preset["reviews_defaults"], **(before.get("reviews") or {})}
     rest1 = {k: v for k, v in after.items() if k not in ("studio", "teams")}
     if rest0 != rest1:
         wrong.append("tables outside [studio] and [teams.*]")
@@ -252,6 +301,9 @@ def changes(before: dict, after: dict) -> list[str]:
     diff("[studio]", before.get("studio") or {}, after.get("studio") or {})
     for tid in after.get("teams") or {}:
         diff(f"[teams.{tid}]", (before.get("teams") or {}).get(tid) or {}, (after.get("teams") or {})[tid] or {})
+    for role, rc in (after.get("reviews") or {}).items():
+        if isinstance(rc, dict):
+            diff(f"[reviews.{role}]", (before.get("reviews") or {}).get(role) or {}, rc)
     return out
 
 

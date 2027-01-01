@@ -530,7 +530,7 @@ Pass rate and calibrated budgets from past runs.
 | Argument | Default | What it does |
 |---|---|---|
 | `--by` |  | Cost per feature, or cost and forecast per milestone. One of: `feature`, `milestone`. |
-| `--reviews` |  | What each review role catches per risk tier, and what it costs |
+| `--reviews` |  | What each review role catches per risk tier, and what it costs; for a team with `trial`, what its lead would have accepted and what you decided |
 
 ### `work baselines`
 
