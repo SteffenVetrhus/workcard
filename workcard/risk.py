@@ -86,12 +86,9 @@ def weak(cmd: str) -> bool:
 def changes(git, wt, base: str, sha: str) -> list[dict]:
     """[{path, status, added, deleted, binary}] between base and sha."""
     num = git(wt, "diff", "--numstat", "-z", "--no-renames", f"{base}..{sha}", check=False).stdout
-    status = git(wt, "diff", "--name-status", "--no-renames", f"{base}..{sha}", check=False).stdout
-    kinds = {}
-    for line in status.splitlines():
-        if "\t" in line:
-            k, p = line.split("\t", 1)
-            kinds[p] = k[:1]
+    # -z here too: git quotes a name such as blå.cs without it, and its deletion was then counted as an edit
+    status = git(wt, "diff", "--name-status", "-z", "--no-renames", f"{base}..{sha}", check=False).stdout.split("\0")
+    kinds = {p: k[:1] for k, p in zip(status[::2], status[1::2])}
     out = []
     for rec in [r for r in num.split("\0") if r]:
         parts = rec.split("\t", 2)

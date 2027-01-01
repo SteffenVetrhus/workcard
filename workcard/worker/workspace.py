@@ -339,8 +339,8 @@ class WorkspaceMixin:
         st = led.state() if led is not None else {}
         if not st.get("files_measured"):
             return []
-        out = self._git(wt, "diff", "--cached", "--name-status", "--no-renames", base_sha, check=False).stdout
-        changed = [(line.split(chr(9), 1)[0], line.split(chr(9), 1)[1].strip()) for line in out.splitlines() if chr(9) in line]
+        out = self._git(wt, "diff", "--cached", "--name-status", "--no-renames", "-z", base_sha, check=False).stdout.split("\0")
+        changed = list(zip(out[::2], out[1::2]))
         gen_out = [p for a in gen_steps for p in (getattr(a, "outputs", None) or [])]
         churn = churn_paths(changed, list(card.scope.paths), [*self.derived, *gen_out], st.get("files") or [],
                             locked=lambda p: locked_path(card, p))
