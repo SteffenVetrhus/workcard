@@ -1682,29 +1682,20 @@ def cmd_correct(a):
         print(msg)
         if not ok:
             raise SystemExit(1)
-        key, why = mandate.settle(queue, control, cfg, a.key, sha, force=a.now)
-        if key and mandate.needs_approval(why):
-            mandate.approve_correction(queue, control, key, f"owner:{who}")     # your command is the approval
+        key, why, outcome = mandate.correct_as_person(queue, control, cfg, a.key, sha, who, a.now, "work correct")
+        if outcome == "approved":                           # your command is the approval
             print(f"no new correction: your finding was {mandate.JOINED} {key}, which has not started; its new text is "
                   "approved by you" if mandate.joined(why) else
                   f"correction {key} filed and approved by you (no mandate covers {a.key})")
-            return
-        if key:
+        elif outcome == "filed":
             print(f"no new correction: {why}" if mandate.joined(why) else
                   f"correction {key} filed" + (f" ({why})" if why else ""))
-            return
-        if mandate.is_waiting(why):
+        elif outcome == "waiting":
             print(f"recorded; {why} (add --now to file at once)")
-            return
-        if mandate.left_out(why):                       # never a second correction beside the one that is running
+        elif outcome == "left_out":
             raise SystemExit(f"recorded, but {why}.")
-        rnd = mandate.review_round(cfg, control.task(a.key), sha)
-        defects = [{"role": d["role"], "by": d.get("by", "?"), "note": d.get("note", "")} for d in rnd["defects"]]
-        key = mandate.file_correction(queue, control, a.key, defects, f"work correct by {who}", f"owner:{who}",
-                                      evidence=f"Reviewed commit: {sha}")
-        for d in defects:
-            control.note_correction(a.key, sha, d["role"], key)
-        print(f"correction {key} filed (approved by you; {why})")
+        else:
+            print(f"correction {key} filed (approved by you; {why})")
     elif st in ("accepted", "merged", "done"):
         key = mandate.file_correction(queue, control, a.key, [{"role": role, "by": who, "note": review["note"]}],
                                       f"work correct by {who}", f"owner:{who}", accepted=True)

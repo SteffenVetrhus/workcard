@@ -170,7 +170,8 @@ class AcceptanceMixin:
         if result["state"] == "verified":
             lines += ["", f"**Ready for review.** Accept exactly this commit with "
                           f"`work accept {issue.key} --sha {result['tested_sha']}` (a listed reviewer), "
-                          f"or approve the PR at that head. Merging stays with a person."]
+                          f"or approve the PR at that head. For a correction, use **Request changes** on the PR, or a "
+                          f"comment review that starts with `/changes`. Merging stays with a person."]
         if for_pr:
             ref = f"#{issue.number}" if result["code_repo"] == issue.repo else issue.key
             lines += ["", f"Closes {ref}"]

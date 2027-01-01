@@ -856,6 +856,30 @@ def settle(queue, control, cfg, key: str, sha: str, force: bool = False) -> tupl
     return new, why
 
 
+def correct_as_person(queue, control, cfg, key: str, sha: str, who: str, force: bool, source: str) -> tuple[str | None, str, str]:
+    """A person asked for a correction (`work correct`, "Request changes" on the PR) and their defect is recorded on
+    `sha`: file it, and take the ask as the approval where nothing else approves it. The correction limits do not stop
+    a person. Returns (correction, what happened, outcome): `approved` (by this person), `filed` (something else
+    approved it), `waiting` (for other reviews), `left_out` (the commit's correction is running) or `new` (filed past a
+    limit, or after a cancelled one)."""
+    new, why = settle(queue, control, cfg, key, sha, force=force)
+    if new and needs_approval(why):
+        approve_correction(queue, control, new, f"owner:{who}")
+        return new, why, "approved"
+    if new:
+        return new, why, "filed"
+    if is_waiting(why):
+        return None, why, "waiting"
+    if left_out(why):                                       # never a second correction beside the one that is running
+        return None, why, "left_out"
+    rnd = review_round(cfg, control.task(key), sha)
+    defects = [{"role": d["role"], "by": d.get("by", "?"), "note": d.get("note", "")} for d in rnd["defects"]]
+    new = file_correction(queue, control, key, defects, f"{source} by {who}", f"owner:{who}", evidence=f"Reviewed commit: {sha}")
+    for d in defects:
+        control.note_correction(key, sha, d["role"], new)
+    return new, why, "new"
+
+
 # -- a finding on a commit that already has its correction (2026-11-28) ---------------------------------------------
 # A defect recorded after the round had filed (a review that reported late, `work correct` on the same commit) made
 # settle() answer "correction #N" and stop: the caller printed "correction #N filed", the finding was recorded on the

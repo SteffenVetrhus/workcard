@@ -42,6 +42,9 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   "Verification".
 - `work do "<what you want>"`: an agent reads the repository and drafts one card, the command shows all of it, and
   you answer `y`, `n` or what to change. A yes files and approves it. See "File the card" in "Write a card".
+- **Request changes** on a card's pull request files the correction, with the review's text and line comments, approved
+  by the reviewer who asked. On a pull request your own account opened, where GitHub does not offer it, a comment
+  review that starts with `/changes` does the same. See "Ask for changes on the pull request" in "Review and accept".
 - `setup` under `[[repos]]`: commands that install what a fresh checkout needs (`setup = ["npm ci"]`), run before the
   agent starts, in a reviewer's checkout and in the merge queue's clone. A failure is a tooling block: no agent is
   started and no attempt is used. `work setup` writes it for a repo whose lock file it finds. Existing `team.toml`

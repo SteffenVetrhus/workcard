@@ -93,6 +93,12 @@ class Queue:
     def comment(self, repo: str, number: int, body: str) -> None: ...
     def open_pr(self, repo: str, head: str, base: str, title: str, body: str, draft: bool = True) -> str: ...
     def pr_approvals(self, repo: str, head: str) -> list[dict]: return []
+    def pr_change_requests(self, repo: str, head: str) -> list[dict]:
+        """Reviews of the PR from `head` that ask for changes, oldest first: [{id, login, commit, body, pr}]."""
+        return []
+    def pr_review_comments(self, repo: str, pr: int, review: int) -> list[dict]:
+        """The line comments of one review: [{path, line, body}]."""
+        return []
     def pr_merge(self, repo: str, head: str) -> dict: return {}
     def close_pr(self, repo: str, url: str, comment: str) -> None: ...
     def reopen_pr(self, repo: str, url: str, comment: str) -> None: ...
@@ -247,6 +253,10 @@ def _merge_cache(disk: dict, mine: dict) -> dict:
     return out
 
 
+CHANGES_WORD = "/changes"             # a "Comment" review that starts with it asks for changes (pr_change_requests)
+REVIEWS_REUSE_S = 30.0
+
+
 class GitHubQueue(Queue):
     """Thin wrapper over the `gh` CLI, so auth is whatever `gh auth login` set up.
     Every call is checked: a failed label change must never pass silently.
@@ -268,6 +278,7 @@ class GitHubQueue(Queue):
         self._mem: dict[str, dict] = {}                       # the cache without a cache_dir
         self._etags: dict[str, tuple[str, str, float]] = {}   # conditional reads: path -> (etag, body, when)
         self._mu = threading.Lock()
+        self._reviews_read: dict[tuple, tuple] = {}            # (repo, head) -> (when, PR, its reviews): see _pr_reviews
         self._probe_top: dict[str, str] = {}                  # repo -> updated_at of the newest issue the probe saw
         self._healed: dict[str, tuple] = {}                   # issue key -> the last single read compared with its row
 
@@ -703,14 +714,54 @@ class GitHubQueue(Queue):
         rows = [r for r in rows if isinstance(r, dict) and (r.get("head") or {}).get("ref") in (head, None)]
         return next((r for r in rows if r.get("state") == "open"), rows[0] if rows else None)
 
+    def _pr_reviews(self, repo: str, head: str, reuse: bool = False) -> tuple[dict, list[dict]]:
+        """(the PR from `head`, its reviews oldest first), ({}, []) when there is none or it cannot be read. A pass asks
+        for the change requests and then for the approvals: with `reuse` the second takes what the first just read."""
+        if reuse:
+            with self._mu:
+                at, pr, reviews = self._reviews_read.pop((repo, head), (0.0, {}, []))
+            if at and time.monotonic() - at < REVIEWS_REUSE_S:
+                return pr, reviews
+        try:
+            pr = self._pr_for_head(repo, head) or {}
+            reviews = (self._get_json(f"repos/{repo}/pulls/{int(pr['number'])}/reviews?per_page=100", poll=True) or []) \
+                if pr else []
+        except (QueueError, ValueError, KeyError, TypeError):
+            return {}, []
+        reviews = [r for r in reviews if isinstance(r, dict)]
+        if not reuse:
+            with self._mu:
+                self._reviews_read[(repo, head)] = (time.monotonic(), pr, reviews)
+        return pr, reviews
+
+    def pr_change_requests(self, repo, head):
+        """A review with the verdict "Request changes", or a "Comment" review whose text starts with `/changes`: GitHub
+        does not let anyone request changes on a PR they opened, and the worker opens PRs as the person logged in to
+        `gh`. A person's later approval takes their earlier requests back."""
+        pr, reviews = self._pr_reviews(repo, head)
+        out: list[dict] = []
+        for r in reviews:
+            login, body = (r.get("user") or {}).get("login"), str(r.get("body") or "").strip()
+            if not login:
+                continue
+            rest = body[len(CHANGES_WORD):]
+            asked = r.get("state") == "COMMENTED" and body.startswith(CHANGES_WORD) and rest[:1] in ("", " ", "\t", "\r", "\n", ":")
+            if r.get("state") == "APPROVED":
+                out = [x for x in out if x["login"] != login]
+            elif r.get("state") == "CHANGES_REQUESTED" or asked:
+                out.append({"id": r.get("id"), "login": login, "commit": r.get("commit_id"), "pr": int(pr["number"]),
+                            "body": rest.lstrip(": \t\r\n") if asked else body})
+        return out
+
+    def pr_review_comments(self, repo, pr, review):
+        rows = self._get_json(f"repos/{repo}/pulls/{int(pr)}/reviews/{int(review)}/comments?per_page=100") or []
+        return [{"path": r.get("path"), "line": r.get("line") or r.get("original_line"), "body": str(r.get("body") or "").strip()}
+                for r in rows if isinstance(r, dict)]
+
     def pr_approvals(self, repo, head):
         """[{login, commit}] for APPROVED reviews on the PR from `head` (latest review per person)."""
-        try:
-            pr = self._pr_for_head(repo, head)
-            if not pr:
-                return []
-            reviews = self._get_json(f"repos/{repo}/pulls/{int(pr['number'])}/reviews?per_page=100", poll=True) or []
-        except (QueueError, ValueError, KeyError, TypeError):
+        pr, reviews = self._pr_reviews(repo, head, reuse=True)
+        if not pr:
             return []
         latest = {}
         for r in reviews:

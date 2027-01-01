@@ -912,6 +912,10 @@ class ControlRepo:
                 out["msg"] = (f"refused: {key} is {rec['state'] or 'not started'}, verified at {verified}; "
                               f"a review applies to that exact commit, not {sha}")
                 return False
+            on_github = (extra or {}).get("github_review")
+            if on_github and any(r.get("github_review") == on_github for r in rec.get("reviews") or []):
+                out["msg"] = f"review {on_github} of {key} is already recorded"     # by another machine's pass
+                return False
             review = {"role": role, "verdict": verdict, "by": by, "sha": verified, "note": note[:8000], "at": iso(),
                       **(extra or {}), **({"followup": followup} if followup else {}),
                       **({"followup_notes": notes} if notes else {})}

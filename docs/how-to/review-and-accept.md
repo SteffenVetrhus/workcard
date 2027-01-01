@@ -89,6 +89,28 @@ Approve the card's pull request on GitHub at exactly the verified head commit. A
 approval on its next pass when the approver may accept that card. An approval of an older head does
 not count. A pull request approval never overrides a defect: use `work accept` with `--override-defect`.
 
+GitHub does not let you approve a pull request you opened yourself, and a worker opens pull requests as the account
+that `gh` is logged in to on its machine. If that is your own account, accept with `work accept` or the dashboard.
+
+### Ask for changes on the pull request
+
+Review the card's pull request on GitHub, at exactly the verified head commit, with **Request changes**. On its next
+pass a worker takes your text and your line comments as a defect, files the correction approved by you, and answers
+on the pull request with its number. It is what `work correct 42 --now` does, so it works from a phone.
+
+On a pull request your own account opened, GitHub offers no **Request changes**. Submit a **Comment** review whose
+text starts with `/changes` instead:
+
+```text
+/changes the door never opens when the quest is already done
+```
+
+- It counts from the people whose pull request approval counts. Anyone else's review is ignored.
+- Each review is taken once, as it reads at that moment: editing it later changes nothing. Submit a new review.
+- Only a verified card takes it. For an accepted or merged card use `work correct`.
+- You may not release cards of that team? Then the correction is filed and waits for `work approve`.
+- A review without any text is not taken.
+
 ## Record a specialist review
 
 A review is a verdict on the verified commit under a role name of your choice (`ui`, `gameplay`,
