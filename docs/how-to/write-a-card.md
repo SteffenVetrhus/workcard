@@ -93,7 +93,7 @@ change.
 - Include the test file your check runs. A card cannot make a test pass that it may not edit.
 - The team's `[defaults] forbid` list in `team.toml` (scenes, prefabs, textures and other files that
   do not merge) is added to every card. A card that must change such a file lists it in
-  `allow_binary`.
+  `allow_binary`. Moving or renaming one counts as changing it, so list the old path too.
 
 During a run, an edit outside the scope is recorded as a warning, which a Claude Code agent sees at
 once. Before the commit the worker reverts files outside the scope that the agent did not edit
