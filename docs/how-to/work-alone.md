@@ -44,8 +44,8 @@ The last part lists what the lead would have accepted and what became of it:
 
 ```text
 on trial: the Solo lead would have accepted 14 commit(s):
-  low        11  you accepted
-  low         1  you accepted, and a correction followed: acme/app#31
+  low        11  you accepted or merged
+  low         1  a correction followed: acme/app#31
   low         1  a defect was found after the lead passed: acme/app#38
   low         1  waits for you: acme/app#44
   let it accept on its own: work team set teams.solo.trial false

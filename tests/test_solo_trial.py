@@ -152,12 +152,12 @@ def test_the_comparison_names_every_disagreement():
     defect = {"role": "github-me", "verdict": "defect", "sha": f"{3:040d}", "at": "2026-01-03"}
     earlier = {"role": "x", "verdict": "defect", "sha": f"{1:040d}", "at": "2026-01-01"}
     tasks = [task(1, reviews=[earlier]), task(2), {"key": "acme/app#9", "state": "ready", "corrects": "acme/app#2"},
-             task(3, "verified", False, reviews=[defect]), task(4, "cancelled", False), task(5, "verified", False)]
+             task(3, "verified", False, reviews=[defect]), task(4, "cancelled", False), task(5, "verified", False), task(6, "merged", False)]
     got = trial_value(tasks)["solo"]["low"]
-    assert got == {"accepted": ["acme/app#1"], "corrected": ["acme/app#2"], "defect": ["acme/app#3"], "dropped": ["acme/app#4"],
+    assert got == {"accepted": ["acme/app#1", "acme/app#6"], "corrected": ["acme/app#2"], "defect": ["acme/app#3"], "dropped": ["acme/app#4"],
                    "waiting": ["acme/app#5"]}
     text = "\n".join(trial_lines(trial_value(tasks), {"solo": "Solo"}))
-    assert "would have accepted 5 commit(s)" in text and "acme/app#3" in text and "acme/app#1" not in text
+    assert "would have accepted 6 commit(s)" in text and "acme/app#3" in text and "acme/app#1" not in text
     assert "work team set teams.solo.trial false" in text
     assert trial_lines(trial_value(tasks), {}) == []                               # no team on trial: no section
     assert "0 commit(s) so far" in "\n".join(trial_lines({}, {"solo": "Solo"}))
