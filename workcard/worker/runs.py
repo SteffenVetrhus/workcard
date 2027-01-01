@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import threading
 import time
+import unicodedata
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
@@ -94,7 +95,9 @@ def churn_paths(changed: list[tuple[str, str]], scope: list[str], keep: list[str
                 locked=lambda path: False) -> list[tuple[str, str]]:
     """(status, path) changes outside `scope` and `keep` that the agent never edited (paths it reported through its hooks).
     A `locked` path (the card's `scope.forbid`) is outside the scope even where `scope` covers it."""
-    mine = {e.replace("\\", "/").removeprefix("./") for e in edited}
+    # A Mac may write å as one character or as a + ring: one file, and the agent's own work must not be reverted over it.
+    plain = lambda path: unicodedata.normalize("NFC", path)
+    mine = {plain(e.replace("\\", "/").removeprefix("./")) for e in edited}
     out = []
     for status, path in changed:
         p = path.replace("\\", "/")
@@ -103,7 +106,8 @@ def churn_paths(changed: list[tuple[str, str]], scope: list[str], keep: list[str
         # outside its scope (ledger._scope_msgs), and only edits the agent made itself are what this function spares.
         if names.in_run_folder(p) or (scope and match_any(p, scope) and not locked(p)) or match_any(p, keep):
             continue
-        if p in mine or any(m.endswith("/" + p) or p.endswith("/" + m) for m in mine):
+        q = plain(p)
+        if q in mine or any(m.endswith("/" + q) or q.endswith("/" + m) for m in mine):
             continue
         out.append((status, p))
     return out

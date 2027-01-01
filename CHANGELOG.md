@@ -72,6 +72,9 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   folder exists. Run `work integrate repo` again to update a repo's `AGENTS.md`. (#6)
 
 ### Fixed
+- More places misread a file with a letter such as `å` in its name. Its deletion did not count toward the risk limit
+  `max_deletes`. An out-of-scope change the agent did not make was reported as reverted and was not. A merge fix got a
+  garbled path in its scope. A check's `report` with such a name made the run's evidence invalid.
 - Required team checks (`[defaults] checks`) and generate steps with `when` could be skipped. The merge queue did not see
   the folder a moved file had left, and neither the queue nor a card's own run matched a file with a letter such as `å`
   in its name. Some cards now run checks they skipped before.

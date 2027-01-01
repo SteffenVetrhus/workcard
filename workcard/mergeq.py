@@ -654,8 +654,7 @@ class MergeQueue:
                           f"Merge {key}: {title}\n\nAccepted {sha} by {by}.\nForeman-Merge: {key}", sha, check=False)
             resolved = []
             if m.returncode != 0:
-                # by line: a path with a space in it is one file (`Assets/My Scene.unity` became two wrong scope entries)
-                files = self._git(clone, "diff", "--name-only", "--diff-filter=U", check=False).stdout.splitlines()
+                files = self._conflicts(clone)
                 resolved = self._resolve_derived(clone, card, files)
                 if not resolved:
                     self._git(clone, "merge", "--abort", check=False)
@@ -752,6 +751,12 @@ class MergeQueue:
         c = self._git(clone, "-c", "commit.gpgsign=false", "commit", "-q", "--no-edit", "--no-verify", check=False)
         return files if c.returncode == 0 else []
 
+    def _conflicts(self, clone: Path) -> list[str]:
+        """The files a merge left in conflict: what a merge fix gets as its scope. By NUL: a name with a space is one file
+        (`Assets/My Scene.unity` became two wrong scope entries), and git quotes `blå.md` otherwise."""
+        out = self._git(clone, "diff", "--name-only", "-z", "--diff-filter=U", check=False).stdout
+        return [f for f in out.split("\0") if f]
+
     def _sibling_fix(self, rec: dict, files: list[str]) -> str | None:
         """A live merge fix already filed for another accepted task whose conflict touches the same files. A second
         fix for the same files would be resolved against a base the first one is about to change, so this task waits:
@@ -789,7 +794,7 @@ class MergeQueue:
             m = self._git(d, "merge", "--no-commit", "--no-ff", "-q", sha, check=False)
             if m.returncode == 0:
                 return {"status": "clean", "files": [], "base": head}
-            files = self._git(d, "diff", "--name-only", "--diff-filter=U", check=False).stdout.splitlines()
+            files = self._conflicts(d)
             derived = list((self.cfg.defaults or {}).get("derived") or [])
             if files and derived and all(match_any(f, derived) for f in files) and card is not None \
                     and self.w.generate_steps(card, list(card.scope.paths) + files):

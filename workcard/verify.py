@@ -357,7 +357,7 @@ def worktree_state(git, worktree: Path, tested_sha: str, ignore: list[str] | Non
     the one expected output and are not counted as changes."""
     head = git(worktree, "rev-parse", "HEAD").stdout.strip()
     skip = {p.replace("\\", "/").lstrip("./") for p in (ignore or [])}
-    lines = git(worktree, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+    lines = git(worktree, "-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
     dirty = "\n".join(l for l in lines if l[3:].strip().strip('"').replace("\\", "/") not in skip).strip()
     if head != tested_sha:
         return False, f"HEAD moved from {tested_sha[:12]} to {head[:12]} after testing"
