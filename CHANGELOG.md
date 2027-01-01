@@ -72,6 +72,9 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   folder exists. Run `work integrate repo` again to update a repo's `AGENTS.md`. (#6)
 
 ### Fixed
+- Required team checks (`[defaults] checks`) and generate steps with `when` could be skipped. The merge queue did not see
+  the folder a moved file had left, and neither the queue nor a card's own run matched a file with a letter such as `å`
+  in its name. Some cards now run checks they skipped before.
 - The check for files the team forbids (`[defaults] forbid`) missed a file moved or renamed to a path no pattern
   matches, and any file with a letter such as `å` in its name. Both now block the card, unless `allow_binary` lists the
   path the file had.
