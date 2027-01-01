@@ -237,6 +237,57 @@ class ReconcileMixin:
                 self.queue.set_state(i.repo, i.number, "ready")
                 self.log(f"{i.key}: base moved {red['sha'][:12]} -> {head[:12]} since its pre-flight failed; ready again")
 
+    def _take_change_requests(self, rec: dict, listed: list[str], code_repo: str) -> dict:
+        """A listed reviewer asked for changes on the card's pull request, at exactly the verified commit: their text and
+        line comments are recorded as a defect, and a correction is filed, approved by them, as `work correct --now`
+        does. Each review is taken once. Anyone else's review is not read further than its author. Returns the
+        card's record as it is afterwards."""
+        from .. import people
+        key, sha = rec["key"], rec["verified"]["sha"]
+        names_ = {x.lower() for x in listed}
+        for q in self.queue.pr_change_requests(code_repo, rec["verified"]["branch"]):
+            who, rid = q["login"], q["id"]
+            if who.lower() not in names_ or not rid:
+                continue
+            if q["commit"] != sha:
+                self._skip_once(key, f"changes:{rid}", f"{who} asked for changes on {str(q['commit'])[:12]}, not on the verified "
+                                                       f"commit {sha[:12]}; not taken")
+                continue
+            had = next((r for r in rec.get("reviews") or [] if r.get("github_review") == rid), None)
+            if had and (had.get("correction") or had.get("no_correction")):
+                continue
+            refused = people.check_card(self.cfg, self.control, self.queue, people.ACCEPT, key, login=who)
+            if refused:
+                self._skip_once(key, f"changes:{rid}", f"change request on GitHub not taken: {refused}")
+                continue
+            if not had:
+                lines = [f"- `{c['path']}:{c['line']}`: {c['body']}" if c.get("line") else f"- `{c['path']}`: {c['body']}"
+                         for c in self.queue.pr_review_comments(code_repo, q["pr"], rid) if c["body"]]
+                note = "\n".join(x for x in (q["body"], "\n".join(lines)) if x)
+                if not note:
+                    self._skip_once(key, f"changes:{rid}", f"{who} asked for changes on GitHub without saying which; not taken")
+                    continue
+                ok, msg = self.control.add_review(key, sha, who, f"github-{who}", "defect", note,
+                                                  extra={"github_review": rid})
+                self.log(f"{key}: {msg}")
+                if not ok:                           # another machine took it, or the card moved on
+                    return self.control.task(key)
+            if people.check_card(self.cfg, self.control, self.queue, people.RELEASE, key, login=who):
+                new, why = mandate.settle(self.queue, self.control, self.cfg, key, sha, force=True)
+                self._say_needs_approval(key, new, why)
+                outcome = "filed" if new else "left_out"
+            else:
+                new, why, outcome = mandate.correct_as_person(self.queue, self.control, self.cfg, key, sha, who, True,
+                                                              "changes requested on GitHub")
+            said = f"correction {new}" if new else "no correction"
+            self.log(f"{key}: {who} asked for changes on GitHub -> {said} ({outcome})")
+            waits = f", which waits for `work approve {new}`" if new and outcome == "filed" and mandate.needs_approval(why) else ""
+            self._comment(code_repo, q["pr"], (
+                f"Workcard: the changes {who} asked for are in {said}{waits}. Its result comes as a new pull request." if new else
+                f"Workcard: the changes {who} asked for are recorded, but no correction was filed: {why}."))
+            rec = self.control.task(key)
+        return rec
+
     def _retry_tooling(self, repo: str, issues: list) -> None:
         """A card blocked for tooling (a crash on a GitHub or network error, an agent that exited without a change, a
         refused tool, a prompt that was not delivered) goes back to ready by itself, `[defaults] tooling_retries` times in
@@ -369,6 +420,10 @@ class ReconcileMixin:
             from ..accept import accept
             for rec in [r for r in recs.values() if r.get("state") == "verified" and r.get("verified")]:
                 v = rec["verified"]
+                try:                                 # before the approvals: a change request stands against them
+                    rec = self._take_change_requests(rec, listed, rec.get("code_repo") or repo)
+                except Exception as e:
+                    self.log(self.redact(f"{rec['key']}: could not take a change request from GitHub: {type(e).__name__}: {e}"))
                 for a in self.queue.pr_approvals(rec.get("code_repo") or repo, v["branch"]):
                     if a["login"] in listed and a.get("commit") == v["sha"]:
                         if state.open_defects(rec):      # a person overrides that explicitly; a PR approval is not it

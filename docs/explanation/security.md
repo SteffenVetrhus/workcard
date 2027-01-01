@@ -53,6 +53,7 @@ A person's command:
 | `work task new` | The card it files, when the card is size S or M and you did not pass `--state proposed`. With people configured, only when you may release that team's cards. |
 | `work mandate approve` | Every runnable card of a milestone at its current text, and later the corrections filed under that mandate. The dashboard's milestone approval does the same. |
 | `work correct` | The correction it files. When the commit already has a correction that has not started, your finding is added to that correction, and your command approves the new text where no mandate and no automatic rule does. |
+| A change request on a card's pull request, by a listed reviewer at the verified commit | The correction it files, as `work correct --now` does. It copies the checks and the scope of the card, so the review's text reaches the builder but adds no command and no file. |
 | `work recipe new` with `--approve` among its parameters | The cards the recipe files. |
 | `work cancel <n> --drop-deps` | The cards it edits to remove the cancelled dependency, when they were approved before the edit. |
 
