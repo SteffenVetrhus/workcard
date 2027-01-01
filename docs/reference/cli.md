@@ -59,6 +59,7 @@ These go before the command: `work --plain status`.
 | [`work limits`](#work-limits) | Vendors over their usage limit: work limits, work limits clear <vendor> |
 | [`work locks`](#work-locks) | List held locks |
 | [`work whoami`](#work-whoami) | The GitHub login Workcard sees here, with your role and teams |
+| [`work do`](#work-do) | Say what you want done: an agent drafts the card, you say yes, a worker starts |
 | [`work task`](#work-task) | Create or lint cards |
 | [`work plan`](#work-plan) | Split any card into a tree of proposed children |
 | [`work approve`](#work-approve) | Release every proposed S/M card under a parent to fm:ready, and say what each runs |
@@ -235,6 +236,19 @@ The GitHub login Workcard sees here, with your role and teams.
 `work whoami`
 
 ## Cards
+
+### `work do`
+
+Say what you want done: an agent drafts the card, you say yes, a worker starts.
+
+`work do [--repo <repo>] [--vendor <vendor>] [--cwd <cwd>] <text>`
+
+| Argument | Default | What it does |
+|---|---|---|
+| `text` | required | What you want, in a sentence or two |
+| `--repo` |  | The code repo, `owner/name`. Left out: the one this folder is a checkout of, else the only one configured. |
+| `--vendor` |  | The vendor that drafts. Left out: the first vendor in `prefer`, else the first in `vendors`. |
+| `--cwd` |  | The repo's checkout the vendor may read (default: this folder) |
 
 ### `work task`
 

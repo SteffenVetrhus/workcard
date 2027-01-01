@@ -40,6 +40,8 @@ Until 2026-11-28 changes were described in dated [release notes](docs/releases/R
   shown: the change is then at least medium risk and the reviewers are asked why. It never blocks a card.
   `[defaults] test_files` says which files are tests. See "Do the new tests fail without the change" in
   "Verification".
+- `work do "<what you want>"`: an agent reads the repository and drafts one card, the command shows all of it, and
+  you answer `y`, `n` or what to change. A yes files and approves it. See "File the card" in "Write a card".
 - `setup` under `[[repos]]`: commands that install what a fresh checkout needs (`setup = ["npm ci"]`), run before the
   agent starts, in a reviewer's checkout and in the merge queue's clone. A failure is a tooling block: no agent is
   started and no attempt is used. `work setup` writes it for a repo whose lock file it finds. Existing `team.toml`

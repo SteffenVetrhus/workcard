@@ -1101,7 +1101,7 @@ def cmd_labels(a):
 
 
 def cmd_task_new(a):
-    from .taskspec import DEFAULT_BUDGETS, TaskCard, render_body
+    from .taskspec import DEFAULT_BUDGETS, TaskCard, filing_errors, split_joined
     cfg, queue, control = _ctx()
     budget = dict(DEFAULT_BUDGETS[a.size])
     for m in ("minutes", "tool_calls", "tokens", "files"):
@@ -1113,7 +1113,6 @@ def cmd_task_new(a):
             "parallel_safe": not a.serial}
     if a.type == "job":
         data["job"] = {"runner": a.runner, "args": dict(kv.split("=", 1) for kv in a.arg or [])}
-    from .taskspec import filing_errors, overlap_warnings, split_joined
     try:
         card = TaskCard.model_validate(split_joined(data))      # --paths a,b,c is three paths (2026-11-10b)
     except ValueError as e:
@@ -1121,35 +1120,105 @@ def cmd_task_new(a):
     refused = filing_errors(card, cfg, a.repo)
     if refused:
         raise SystemExit("refused: " + "; ".join(refused))
-    state = a.state or ("ready" if card.claimable else "proposed")
-    body = render_body(card, a.notes or "")
-    n = queue.create(a.repo, a.title, body, ["fm:proposed"])
+    _file_card(cfg, queue, control, a.repo, a.title, card, a.notes or "",
+               a.state or ("ready" if card.claimable else "proposed"))
+
+
+def _file_card(cfg, queue, control, repo: str, title: str, card, notes: str, state: str, warn: bool = True) -> tuple[int, str]:
+    """File a card a person wrote or said yes to, approve it when `state` is ready and they may, and say what became of
+    it. Returns (issue number, state)."""
+    from .taskspec import filing_warnings, lint, overlap_warnings, render_body
+    body = render_body(card, notes)
+    n = queue.create(repo, title, body, ["fm:proposed"])
     held = None
     if state == "ready":                  # people configured: only someone who may release its team's cards does here
         from . import people
-        held = people.check_card(cfg, control, queue, people.RELEASE, f"{a.repo}#{n}")
+        held = people.check_card(cfg, control, queue, people.RELEASE, f"{repo}#{n}")
         if held:
             state = "proposed"
     changed = None
     if state == "ready":                  # created by a person at the terminal: approve it now
         from . import approval
         try:                              # ... the text they wrote, not whatever the issue holds a moment later
-            approval.record_written(control, queue, a.repo, n, approval.signer(cfg), body, a.title)
-            queue.set_state(a.repo, n, "ready")
+            approval.record_written(control, queue, repo, n, approval.signer(cfg), body, title)
+            queue.set_state(repo, n, "ready")
         except approval.TextChanged as e:
             state, changed = "proposed", str(e)
-    print(f"created {a.repo}#{n} [{card.size}] fm:{state}")
+    print(f"created {repo}#{n} [{card.size}] fm:{state}")
     if held:
         print(f"  not released: {held.removeprefix('refused: ')}")
     if changed:
-        print(f"  not released: {changed}; read it, then work approve {a.repo}#{n}")
-    from .taskspec import filing_warnings, lint
+        print(f"  not released: {changed}; read it, then work approve {repo}#{n}")
     try:
-        wide = overlap_warnings(card, queue.list(a.repo), cfg, skip=(f"{a.repo}#{n}",))
+        wide = overlap_warnings(card, queue.list(repo), cfg, skip=(f"{repo}#{n}",))
     except Exception:
         wide = []
-    for w in lint(card) + filing_warnings(card, cfg, a.repo) + wide:
+    for w in (lint(card) + filing_warnings(card, cfg, repo) if warn else []) + wide:
         print(f"  warning: {w}")
+    return n, state
+
+
+def _do_repo(cfg, named: str | None, cwd: str | None) -> tuple[str, Path | None]:
+    """(repo, its checkout): the one named, else the configured repo this folder is a checkout of, else the only one."""
+    from .setup import detect_repo
+    names_ = [r.name for r in cfg.repos]
+    if named and named not in names_:
+        raise SystemExit(f"{named} is not a configured code repo ({', '.join(names_) or 'none is'}); add it with work team edit")
+    for name in [named] if named else names_:
+        found = detect_repo(cwd, [name])
+        if found:
+            return name, found["root"]
+    if named or len(names_) == 1:
+        return named or names_[0], Path(cwd) if cwd else None
+    raise SystemExit("which repo? Run this inside a checkout of it, or pass --repo owner/name ("
+                     + (", ".join(names_) or "no code repo is configured: work team edit") + ")")
+
+
+def cmd_do(a):
+    """work do: an agent drafts one card from a sentence, a person says yes, and it is filed and approved (draft.py)."""
+    import subprocess
+
+    from .draft import draft, show
+    from .taskspec import CardError
+    from .util import CommandError
+    text = " ".join(a.text).strip()
+    if not text:
+        raise SystemExit('say what you want done: work do "fix the flaky login test"')
+    cfg, queue, control = _ctx()
+    repo, cwd = _do_repo(cfg, a.repo, a.cwd)
+    vendor = a.vendor or (cfg.prefer or cfg.vendors or ["claude"])[0]
+    if cwd is None and (cfg.adapters.get(vendor) or {}).get("kind") != "managed":
+        raise SystemExit(f"{vendor} reads the code to write the card: run this inside a checkout of {repo}, or pass --cwd <checkout>")
+    asks = sys.stdin is not None and sys.stdin.isatty()
+    d, change = None, ""
+    while True:
+        print(f"{vendor} reads {repo} and {'changes' if d else 'drafts'} the card...", file=sys.stderr)
+        try:
+            d = draft(cfg, control, repo, text, vendor, cwd, d, change)
+        except (CardError, CommandError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+            raise SystemExit(f"nothing was filed: {' '.join(str(e).split())[:600]}")
+        print("\n".join(show(d, cfg)))
+        big = not d.card.claimable
+        if not asks:
+            break
+        try:
+            said = input(("It is too big for one run. File it, to be split? " if big else "File it and let a worker start? ")
+                         + "[y/N, or say what to change] ").strip()
+        except EOFError:
+            said = ""
+        if said.lower() in ("", "n", "no"):
+            print("nothing was filed")
+            return
+        if said.lower() in ("y", "yes"):
+            break
+        text, change = (f"{text}\nThen changed: {change}" if change else text), said
+    n, state = _file_card(cfg, queue, control, repo, d.title, d.card, d.notes, "ready" if asks and not big else "proposed",
+                          warn=False)
+    key = f"{repo}#{n}"
+    _answer(cfg, "a free worker takes it on its next pass" if state == "ready" else
+            "nothing runs yet" + ("" if asks else ": there is no terminal to ask you on"),
+            f"work why {n if len(cfg.repos) == 1 else key} (where it stands)" if state == "ready" else
+            f"work plan {key}" if big else f"work approve {key}")
 
 
 def cmd_task_lint(a):
@@ -2133,7 +2202,7 @@ def cmd_splash(p: argparse.ArgumentParser) -> None:
 
 COMMAND_GROUPS = (
     ("everyday", ("status", "board", "studio", "why", "tree", "dashboard", "events", "limits", "locks", "whoami")),
-    ("cards", ("task", "plan", "approve", "recipe", "mandate", "retry", "answer", "pin", "cancel", "land", "mark-done", "release", "lock", "unlock",
+    ("cards", ("do", "task", "plan", "approve", "recipe", "mandate", "retry", "answer", "pin", "cancel", "land", "mark-done", "release", "lock", "unlock",
                "rule", "feedback", "handoff", "stats", "baselines")),
     ("reviews", ("accept", "review", "review-again", "correct")),
     ("this machine", ("pause", "resume", "worker", "update", "doctor", "gc")),
@@ -2348,6 +2417,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("labels", help="create fm:* labels on a repo")
     s.add_argument("repo", help="the code repo, `owner/name`")
     s.set_defaults(fn=cmd_labels)
+
+    s = sub.add_parser("do", help="say what you want done: an agent drafts the card, you say yes, a worker starts")
+    s.add_argument("text", nargs="+", help="what you want, in a sentence or two")
+    s.add_argument("--repo", help="the code repo, `owner/name`. Left out: the one this folder is a checkout of, else the only one configured.")
+    s.add_argument("--vendor", help="the vendor that drafts. Left out: the first vendor in `prefer`, else the first in `vendors`.")
+    s.add_argument("--cwd", help="the repo's checkout the vendor may read (default: this folder)")
+    s.set_defaults(fn=cmd_do)
 
     task = sub.add_parser("task", help="create or lint cards").add_subparsers(dest="sub", required=True)
     s = task.add_parser("new")
