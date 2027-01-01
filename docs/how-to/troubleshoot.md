@@ -152,6 +152,7 @@ A [tooling block](../reference/glossary.md) says nothing about the card. Its rea
 | `blocked: tooling: the <vendor> agent cannot work on <machine>: Not logged in ...` | The agent's output says it is not logged in or has no valid key. |
 | `blocked: tooling: the <vendor> agent started on <machine> and stopped without a single tool call or token` | The agent CLI ended without doing anything, whatever its exit code. Only for vendors that report tool calls and tokens (Claude Code, Codex). |
 | `blocked: tooling: the <vendor> agent closed its stdin before taking the prompt` | The CLI does not read the prompt from stdin. |
+| `blocked: tooling: the repository's setup step <command> failed on <machine>: ...` | A `setup` command under `[[repos]]` failed, or left a file that git does not ignore. The agent was not started. |
 | `blocked: tooling: the run crashed on <machine>: ...` | A worker step raised an error, for example a GitHub or network failure. |
 
 What Workcard does with it:
@@ -525,7 +526,7 @@ such a file.
 
 ## A `[[repos]]` entry has an unknown key
 
-A `[[repos]]` table takes `name`, `url` and `base`. Any other key, such as `branch`, is ignored, and
+A `[[repos]]` table takes `name`, `url`, `base` and `setup`. Any other key, such as `branch`, is ignored, and
 an entry without a `name` is left out, and so is an entry that is not a table, such as
 `repos = ["acme/app"]` (write `[[repos]]` and, under it, `name = "owner/repo"`). `work doctor` warns
 about each, with the file and the key:

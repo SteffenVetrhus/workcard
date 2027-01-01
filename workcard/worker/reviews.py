@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .. import approval, config, followups, limits, mandate, names, reviewbar, state, studio
 from ..taskspec import CardError, parse_card
-from ..util import (read_json)
+from ..util import ProcessScope, read_json
 from .briefs import _record_file, lead_prompt, review_prompt
 from .common import LEAD_DIFF_CHARS, REVIEW_BY, SKILL_MAX_CHARS, _age_min, fresh_dir
 from .session_results import automated_verdict
@@ -136,6 +136,7 @@ class ReviewsMixin:
         code_repo = card.repo or issue.repo
         try:
             fresh = self._review_checkout(code_repo, sha, f"{issue.number}-{role}")
+            self._setup_review(key, code_repo, fresh, adapter)
         except Exception as e:                            # no checkout: review in the run's tree, as before
             self.log(self.redact(f"{key}: no fresh checkout for the {role} review ({e}); using the run's worktree"))
             fresh = None
@@ -152,6 +153,18 @@ class ReviewsMixin:
         finally:
             if fresh is not None:
                 self._drop_review_checkout(code_repo, fresh)
+
+    def _setup_review(self, key: str, code_repo: str, checkout: Path, adapter) -> None:
+        """The repo's setup in a reviewer's checkout, so that it can run the checks. A review needs it less than a
+        build: when it fails the review goes on and judges the diff. A remote reviewer does not use this checkout."""
+        if getattr(adapter, "remote", False):
+            return
+        try:
+            bad = self.setup_checkout(code_repo, checkout, ProcessScope())
+        except Exception as e:
+            bad = {"cmd": "setup", "tail": f"{type(e).__name__}: {e}"}
+        if bad:
+            self.log(self.redact(f"{key}: the review's checkout could not be set up (`{bad['cmd']}`); it reviews without"))
 
     def _review_usable(self, vendor: str | None) -> bool:
         a = self.adapters.get(vendor or "")
@@ -574,6 +587,7 @@ class ReviewsMixin:
         code_repo = card.repo or issue.repo
         rwt = self._review_checkout(code_repo, v["sha"], f"{issue.number}-lead")
         try:
+            self._setup_review(rec["key"], code_repo, rwt, self.adapters.get(self._acting_lead(team)[0] or team.lead))
             self.log(f"{rec['key']}: the reviews the lead waited for have passed; the lead reviews now")
             with self._reviewing(issue.key, "lead review", self._acting_lead(team)[0] or team.lead):
                 self._run_lead_review(issue, card, team, rwt, result)

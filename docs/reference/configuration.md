@@ -277,6 +277,7 @@ One table per code repo. A machine with no `[[repos]]` of its own uses the team'
 | `name` | string | not set | team | yes | The code repo as `owner/repo`. Required. |
 | `url` | string | not set | team | yes | Clone URL. When absent, `https://github.com/<name>.git`. |
 | `base` | string | `"main"` | team | yes | The base branch: runs start from it and the merge queue merges into it. |
+| `setup` | list of commands | not set | team | yes | Commands that install what a fresh checkout needs, such as `["npm ci"]`. Each entry is a command, or a table with `cmd`, `target` or `os`, and `timeout_s`. A machine whose own `[[repos]]` entry has no `setup` uses the team's. See [Install dependencies in every checkout](../how-to/write-a-card.md#install-dependencies-in-every-checkout). |
 
 Any other key in a `[[repos]]` table is ignored, and an entry without a `name` is left out.
 `work doctor` warns about both and names the file and the key.

@@ -29,7 +29,8 @@ def checkout(path, files, origin=None):
 def test_a_pnpm_workspace_is_no_unity_project_and_its_targets_run_through_pnpm(tmp_path):
     root = checkout(tmp_path / "app", ["pnpm-workspace.yaml", "pnpm-lock.yaml", "package.json", "apps/web/logo.png"])
     found = detect_repo(root / "apps")
-    assert found == {"root": root.resolve(), "kind": "other", "targets": "pnpm {target}"}
+    assert found == {"root": root.resolve(), "kind": "other", "targets": "pnpm {target}",
+                     "install": "pnpm install --frozen-lockfile"}
 
 
 @pytest.mark.parametrize("mark", ["ProjectSettings/ProjectVersion.txt", "unity/ProjectSettings/ProjectVersion.txt",

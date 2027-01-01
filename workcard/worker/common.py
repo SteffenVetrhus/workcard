@@ -151,6 +151,14 @@ class PreflightFailed(Exception):
         self.stage, self.stages, self.base_sha = stage, stages, base_sha
 
 
+class SetupFailed(Exception):
+    """The repository's setup steps failed in the fresh worktree: the agent never starts (see reposetup.py)."""
+
+    def __init__(self, stage: dict):
+        super().__init__(f"setup: `{stage['cmd']}` failed")
+        self.stage = stage
+
+
 class LandFirst(Exception):
     """An accepted dependency this run was to be built on cannot be merged into its worktree (it conflicts with the
     base branch, or it is no longer accepted): the run is given back and the card waits for the dependency to land."""

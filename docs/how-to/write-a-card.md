@@ -385,6 +385,32 @@ Another worker opens it only if that worker has not done so within 10 minutes. A
 replaced by a newer run of the card, or belonging to a cancelled or superseded card, is closed with
 a comment. Branches are kept.
 
+## Install dependencies in every checkout
+
+A run works in a new git worktree, which holds only the files git tracks: no `node_modules`, no `.venv`. Name
+the command that installs them once per repo, in `team.toml`, instead of in every check:
+
+```toml
+[[repos]]
+name = "acme/web"
+base = "main"
+setup = ["pnpm install --frozen-lockfile"]
+```
+
+Workcard runs the commands, in order, before it uses a checkout: in a run's worktree before the agent starts, in
+a reviewer's checkout, and in the merge queue's clone before the checks on the merged result. `work setup` writes
+the line itself when it runs inside the repo's checkout and finds `pnpm-lock.yaml`, `package-lock.json`,
+`yarn.lock` or `uv.lock` at its root.
+
+- What the commands write must be in a folder that git ignores. A tracked file they change, such as a lock file,
+  is put back. A new file that git does not ignore fails the setup.
+- They run without the secrets in the worker's environment, like checks. A private registry needs its login in a
+  file on the machine, such as `~/.npmrc`.
+- When a command fails, the agent is not started and no tokens are spent. The card is blocked as a
+  [tooling block](troubleshoot.md#tooling-blocks), does not use up an attempt, and is retried by itself.
+- A review goes on without it. The merge queue tries again, and when the base branch cannot be set up either, it
+  blames no card and waits 10 minutes.
+
 ## Regenerate files before the commit
 
 `generate` lists commands that run after the agent exits and before the worker commits, so generated
